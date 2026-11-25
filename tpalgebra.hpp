@@ -34,19 +34,19 @@ struct TupleVal {
 		if( n == 0 ) throw Error("#tuple_algebra","\"comparing empty tuple\"");
 		if( n != r.vec.size() ) throw Error("#tuple_algebra","\"comparing wrong size\"");
 		auto const& ord0 = vec[0].order(r.vec[0],solver);
-		auto ge2 = Smt::PostExp::conj( 1, n, [&]( size_t i ){ return vec[i].ge(r.vec[i]); });
+		auto ge2 = Smt::Exp::conj( 1, n, [&]( size_t i ){ return vec[i].ge(r.vec[i]); });
 		return { ord0.ge && ge2, ord0.str };
 	}
 	Smt::Compare co_order( TupleVal const& r, Smt::Solver& solver ) const {
 		assert(false);
 	}
-	Smt::PostExp separate( TupleVal const& r ) const {
+	Smt::Exp separate( TupleVal const& r ) const {
 		size_t n = vec.size();
 		if( n == 0 ) throw Error("#tuple_algebra","\"separating empty tuple\"");
 		if( n != r.vec.size() ) throw Error("#tuple_algebra","\"separating wrong size\"");
-		return Smt::PostExp::disj( 0, n, [&]( size_t i ){ return vec[i].separate(r.vec[i]); });
+		return Smt::Exp::disj( 0, n, [&]( size_t i ){ return vec[i].separate(r.vec[i]); });
 	}
-	Smt::PostExp gt_cond( TupleVal const& r, TupleVal const& s, TupleVal const& t ) const {
+	Smt::Exp gt_cond( TupleVal const& r, TupleVal const& s, TupleVal const& t ) const {
 		// TODO! very restricted
 		return vec[0].gt_cond(r.vec[0],s.vec[0],t.vec[0]);
 	}

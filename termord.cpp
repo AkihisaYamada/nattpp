@@ -49,7 +49,7 @@ void PathOrder::extend_sig( std::string const& f, Trs::Rank const& rank, bool he
 	_weight->extend_sig(f,rank,heuristic);
 	std::string fesc = escape(f);
 	auto prec = sol.declare_const("p_"+fesc,sol.logic().base_sort());//sol.declare_fresh(sort);
-	sol.ass( prec.ge(0) );
+	sol.assert_( prec.ge(0) );
 	if( _log & INIT ) cerr << "; prec " << f << ": " << prec << endl;
 	uint16_t arity = rank.arity;
 	Status status = _status(f,rank);
@@ -68,16 +68,16 @@ void PathOrder::extend_sig( std::string const& f, Trs::Rank const& rank, bool he
 				.used = [&]( uint16_t i ){ return _weight->arg_used(f,i); },
 			});
 		} else {
-			std::vector<Smt::PostExp> used_tbl;
-			Smt::PostExp collapse =
+			std::vector<Smt::Exp> used_tbl;
+			Smt::Exp collapse =
 				map_opt->collapse == Collapse::AUTO ? sol.declare_const("c_"+fesc,Smt::BOOL) :
 				map_opt->collapse == Collapse::FORCE ? true :
 				false;
 			auto col_imp_triv = collapse >>= _weight->fun_triv(f);
 			if( _log & INIT ) cerr << "; collapse[" << f << "] => trivial weight: " << col_imp_triv << endl;
-			sol.ass(col_imp_triv);
-			std::vector<Smt::PostExp> mapped_tbl;
-			std::vector<std::vector<Smt::PostExp>> map_tbl;
+			sol.assert_(col_imp_triv);
+			std::vector<Smt::Exp> mapped_tbl;
+			std::vector<std::vector<Smt::Exp>> map_tbl;
 			for( uint16_t i = 0; i < arity; i++ ) {
 				auto& mapi = map_tbl.emplace_back();
 				for( uint16_t k = 0; k < post_arity; k++ ) {// k-th place after mapping
@@ -85,60 +85,60 @@ void PathOrder::extend_sig( std::string const& f, Trs::Rank const& rank, bool he
 						sol.declare_const("m_"+fesc+"_"+to_string(i)+"_"+to_string(k),Smt::BOOL)
 					);
 					for( uint16_t j = 0; j < i; j++ ) {// k-th place cannot be shared
-						sol.ass( !map_tbl[i][k] || !map_tbl[j][k] );
+						sol.assert_( !map_tbl[i][k] || !map_tbl[j][k] );
 					}
 				}
 				if( _log & INIT ) cerr << ";  map[" << f << ',' << i << "] = {" << print_list(mapi) << '}' << std::endl;
 				// mapped[i] means i-th argument survives mapping
 				auto const& mappedi = mapped_tbl.emplace_back(
-					sol.define_fun( "s_"+fesc+"_"+to_string(i), {}, Smt::BOOL, Smt::PostExp::disj(mapi))
+					sol.define_fun( "s_"+fesc+"_"+to_string(i), {}, Smt::BOOL, Smt::Exp::disj(mapi))
 				);
 				if( _log & INIT ) cerr << "; monotonicity => mapped[" << f << ',' << i << "]" << endl;
-				sol.ass( _mono >>= mappedi );
+				sol.assert_( _mono >>= mappedi );
 				auto map_imp_infl = mappedi >>= _weight->arg_infl(f,i);
 				if( _log & INIT ) cerr << "; mapped[" << f << ',' << i << "] => weight weak simple: " << map_imp_infl << endl;
-				sol.ass( map_imp_infl );
+				sol.assert_( map_imp_infl );
 				used_tbl.emplace_back(_weight->arg_used(f,i));
 				auto col_imp_used_imp_mapped = collapse >>= _weight->arg_used(f,i) >>= mappedi;
 				if( _log & INIT ) cerr << "; collapse[" << f << "] => weight used => mapped: " << col_imp_used_imp_mapped << endl;
-				sol.ass( col_imp_used_imp_mapped ); 
+				sol.assert_( col_imp_used_imp_mapped ); 
 			}
 			if( _log & INIT ) cerr << "; require argument mapping to be contiguous" << endl;
-			std::vector<Smt::PostExp> occupied;
-			auto add_occupied = [&]( uint16_t k )->Smt::PostExp const&{
+			std::vector<Smt::Exp> occupied;
+			auto add_occupied = [&]( uint16_t k )->Smt::Exp const&{
 				return occupied.emplace_back(
 					sol.define_fun("o_"+fesc+"_"+to_string(k),{},
-						Smt::BOOL,Smt::PostExp::disj(0u,rank.arity,[&]( unsigned int const& i )->Smt::PostExp{ return map_tbl[i][k]; })
+						Smt::BOOL,Smt::Exp::disj(0u,rank.arity,[&]( unsigned int const& i )->Smt::Exp{ return map_tbl[i][k]; })
 					)
 				);
 			};
 			add_occupied(0);
 			for( uint16_t k = 1; k < post_arity; k++ ) {
 				auto& next = add_occupied(k);
-				sol.ass(next >>= occupied[k-1]);
+				sol.assert_(next >>= occupied[k-1]);
 			}
 			auto collapse_imp_ex1 =
-				collapse >>= occupied[0] && (post_arity > 1 ? !occupied[1] : Smt::PostExp(true) );
+				collapse >>= occupied[0] && (post_arity > 1 ? !occupied[1] : Smt::Exp(true) );
 			if( _log & INIT ) {
 				cerr << "; post-position occupancy: {" << print_list(occupied) << "}" << endl;
 				cerr << "; collapse => exactly one post argument is occupied: " << collapse_imp_ex1 << endl;
 			}
-			sol.ass(collapse_imp_ex1);
+			sol.assert_(collapse_imp_ex1);
 			_info.emplace(f,_SymInfo{
 				.arity = arity,
 				.status = status,
 				.prec = prec,
 				.collapse = collapse,
 				.empty = !occupied[0],
-				.map = [map_tbl=std::move(map_tbl),arity,post_arity]( uint16_t i, uint16_t j )->Smt::PostExp{
+				.map = [map_tbl=std::move(map_tbl),arity,post_arity]( uint16_t i, uint16_t j )->Smt::Exp{
 					if( i < arity && j < post_arity ) return map_tbl[i][j];
 					return false;
 				},
-				.mapped = [mapped_tbl=std::move(mapped_tbl),arity]( uint16_t i )->Smt::PostExp{
+				.mapped = [mapped_tbl=std::move(mapped_tbl),arity]( uint16_t i )->Smt::Exp{
 					if( i < arity ) return mapped_tbl[i];
 					return false;
 				},
-				.occupied = [occupied=std::move(occupied),post_arity]( uint16_t i )->Smt::PostExp{
+				.occupied = [occupied=std::move(occupied),post_arity]( uint16_t i )->Smt::Exp{
 					if( i < post_arity ) return occupied[i];
 					return false;
 				},
@@ -147,7 +147,7 @@ void PathOrder::extend_sig( std::string const& f, Trs::Rank const& rank, bool he
 		}
 	} else {// straight status
 		if( _log & INIT ) cerr << "; straight status requires inflationarity on all arguments" << endl;
-		sol.ass( Smt::PostExp::conj( 0, arity, [&]( uint16_t i ){ return _weight->arg_infl(f,i); } ) );
+		sol.assert_( Smt::Exp::conj( 0, arity, [&]( uint16_t i ){ return _weight->arg_infl(f,i); } ) );
 		_info.emplace(f,_SymInfo{
 			.arity = arity,
 			.status = status,
@@ -176,7 +176,7 @@ Smt::Compare PathOrder::_compare_sub( _TermComp const& comp_sub, _TermComp const
 			return { l == r, false };// variables must be identical, gl cannot be ensured
 		}
 		// x >=? g(t...)
-		Smt::PostExp ge_all_arg = true, str_all_arg = true;
+		Smt::Exp ge_all_arg = true, str_all_arg = true;
 		for( uint16_t j = 0; j < rinfo->arity; j++ ) {
 			auto const& [j_ge,j_str] = comp_sub(l,rargs[j]);
 			ge_all_arg = ge_all_arg && (rinfo->mapped(j) >>= j_ge);
@@ -184,7 +184,7 @@ Smt::Compare PathOrder::_compare_sub( _TermComp const& comp_sub, _TermComp const
 		}
 		auto ge = w_ge && (
 			rinfo->collapse && ge_all_arg ||// g is collapsed
-			Smt::PostExp(0).eq(rinfo->prec) && rinfo->empty// g is least and no t_j survives
+			Smt::Exp(0).eq(rinfo->prec) && rinfo->empty// g is least and no t_j survives
 		);
 		if( ge == false ) return {false,false};
 		return { ge, w_str || rinfo->collapse && str_all_arg };
@@ -192,8 +192,8 @@ Smt::Compare PathOrder::_compare_sub( _TermComp const& comp_sub, _TermComp const
 	// f(s...) >=? t
 	auto const& [rf,rargs] = *r;
 	auto& sol = solver();
-	Smt::PostExp some_arg_ge = false;
-	Smt::PostExp some_arg_str = false;
+	Smt::Exp some_arg_ge = false;
+	Smt::Exp some_arg_str = false;
 	for( uint16_t i = 0; i < largs.size(); i++ ) {
 		auto const& i_mapped = linfo->mapped(i);
 //			if( i_mapped == false ) break;
@@ -209,8 +209,8 @@ Smt::Compare PathOrder::_compare_sub( _TermComp const& comp_sub, _TermComp const
 		};
 	}
 	// f(s...) >=? g(t...)
-	Smt::PostExp ge_all_arg = true;
-	Smt::PostExp str_all_arg = true;
+	Smt::Exp ge_all_arg = true;
+	Smt::Exp str_all_arg = true;
 	for( uint16_t j = 0; j < rargs.size(); j++ ) {
 		auto const& j_mapped = rinfo->mapped(j);
 //				if( j_mapped == false ) break;
@@ -377,9 +377,9 @@ Smt::Compare TrsOrder::_Wrapper::rule_order( ruleId i, Trs::Term const& l, Trs::
 	_rule_order_cache.emplace(i,ret);
 	return ret;
 }
-Smt::PostExp TrsOrder::_Wrapper::edge_co_order( ruleId i, ruleId j, Problem& p ) {
+Smt::Exp TrsOrder::_Wrapper::edge_co_order( ruleId i, ruleId j, Problem& p ) {
 	auto& cache = _edge_separate_cache.gets(i) | [&]->auto&{
-		return _edge_separate_cache.emplace(i,Map<ruleId,Smt::PostExp>{}).first;
+		return _edge_separate_cache.emplace(i,Map<ruleId,Smt::Exp>{}).first;
 	};
 	if( auto const& o = cache.gets(j) ) {
 		return *o;
@@ -389,7 +389,7 @@ Smt::PostExp TrsOrder::_Wrapper::edge_co_order( ruleId i, ruleId j, Problem& p )
 	auto tgt = p.get_renamed_lhs(j);
 	auto [g,ts] = *tgt;
 	assert( f == g && ss.size() == ts.size() );
-	Smt::PostExp sep = false;
+	Smt::Exp sep = false;
 	for( size_t i = 0; i < ss.size(); i++ ) {
 		 sep = sep || _ref->separate(ss[i],ts[i]);
 	}
@@ -400,9 +400,9 @@ Smt::PostExp TrsOrder::_Wrapper::edge_co_order( ruleId i, ruleId j, Problem& p )
 	cache.emplace(j,ret);
 	return ret;
 }
-Smt::PostExp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j, Problem& p ) {
+Smt::Exp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j, Problem& p ) {
 	auto& cache = _bound_edge_cache.gets(i) | [&]->auto&{
-		return _bound_edge_cache.emplace(i,Map<ruleId,Smt::PostExp>{}).first;
+		return _bound_edge_cache.emplace(i,Map<ruleId,Smt::Exp>{}).first;
 	};
 	if( auto const& o = cache.gets(j) ) {
 		return *o;
@@ -424,11 +424,11 @@ Smt::PostExp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j, Problem& p 
 	return ret;
 }
 
-Smt::PostExp UsableRuleOrder::_Wrapper::term_used( Trs::Term const& r ) & {
+Smt::Exp UsableRuleOrder::_Wrapper::term_used( Trs::Term const& r ) & {
 	auto const& [g,rs] = *r;
-	auto ret = Smt::PostExp::conj(0,rs.size(),[&]( uint16_t p ){ return arg_used(g,p) >>= term_used(rs[p]); } );
+	auto ret = Smt::Exp::conj(0,rs.size(),[&]( uint16_t p ){ return arg_used(g,p) >>= term_used(rs[p]); } );
 	if( auto const& ginfo = _trs.sig.gets(g); ginfo && !ginfo->dp ) {// non-dp symbol
-		return ret && Smt::PostExp::conj( ginfo->defined_by, [&]( ruleId i )->Smt::PostExp{
+		return ret && Smt::Exp::conj( ginfo->defined_by, [&]( ruleId i )->Smt::Exp{
 			if( auto const& rule = _trs.rules.gets(i) )
 				if( may_reach(_trs,r,rule->first,8,false) ) {//TODO
 					if( log() & USE ) cerr << "; " << r << " uses " << i << endl;
@@ -440,7 +440,7 @@ Smt::PostExp UsableRuleOrder::_Wrapper::term_used( Trs::Term const& r ) & {
 		return ret;
 	}
 }
-Smt::PostExp UsableRuleOrder::_Wrapper::rule_used( ruleId i ) & {
+Smt::Exp UsableRuleOrder::_Wrapper::rule_used( ruleId i ) & {
 	if( auto const& ret = _usable_table.gets(i) ) {
 		return *ret;
 	}
@@ -452,7 +452,7 @@ Smt::PostExp UsableRuleOrder::_Wrapper::rule_used( ruleId i ) & {
 	auto& sol = _ref->solver();
 	if( log() & DEBUG ) cerr << "; rule used i => term used " << r << endl;
 	auto const& ret = _usable_table.emplace(i,sol.declare_const("used_"+to_string(i),Smt::BOOL)).first;
-	sol.ass(ret >>= term_used(r));
+	sol.assert_(ret >>= term_used(r));
 	return ret;
 }
 
@@ -465,74 +465,71 @@ static Exp::KeyValProc log_key( int& log ) {
 
 std::unique_ptr<TermOrder> TermOrder::make(
 	Exp const& x,
-	std::function<Smt::Solver()> const& default_smt,
+	Smt::Solver&& smt,
 	int default_log
 ) {
 	auto const& f = x.fun();
 	auto proc = x.proc();
-	Opt<Exp> smt;
-	auto mk_smt = [&]{ return smt ? Smt::Solver::of(*smt) : default_smt(); };
 	int log = -1;
 	auto set_log = [&]{ if( log == -1 ) log = default_log; };
-	auto solver_key = Exp::OnKey("smt") / [&]( Exp const& val ){ smt = {val}; };
 	bool mono;
 	auto mono_key = Exp::OnKey("mono") / [&]( Exp const& val ){ mono = val.as_bool(); };
 	if( f == "trivial" ) {
-		proc, solver_key;
-		return std::make_unique<TrivOrder>(mk_smt());
+		proc, Exp::END;
+		return std::make_unique<TrivOrder>(std::move(smt));
 	} else if( f == "mono-sum" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("mono-sum",Poly::POS_ALGEBRA,Template::MONO_SUM,mk_smt(),true,log);
+		return std::make_unique<DerivedTermOrder<Poly>>("mono-sum",Poly::POS_ALGEBRA,Template::MONO_SUM,std::move(smt),true,log);
 	} else if( f == "sum" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("sum",Poly::POS_ALGEBRA,Template::SUM,mk_smt(),false,log);
+		return std::make_unique<DerivedTermOrder<Poly>>("sum",Poly::POS_ALGEBRA,Template::SUM,std::move(smt),false,log);
 	} else if( f == "mat2b" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2b", tuple_algebra<Poly::Range,Poly>({Poly::POS,Poly::POS}), Template::MAT2B, mk_smt(), false, log
+			"mat2b", tuple_algebra<Poly::Range,Poly>({Poly::POS,Poly::POS}), Template::MAT2B, std::move(smt), false, log
 		);
 	} else if( f == "mat2n" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2n", tuple_algebra<Poly::Range,Poly>({Poly::POS,Poly::POS}), Template::MAT2N, mk_smt(), false, log
+			"mat2n", tuple_algebra<Poly::Range,Poly>({Poly::POS,Poly::POS}), Template::MAT2N, std::move(smt), false, log
 		);
 	} else if( f == "max" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("max",MPoly::POS_ALGEBRA,Template::MAX,mk_smt(),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>("max",MPoly::POS_ALGEBRA,Template::MAX,std::move(smt),false,log);
 	} else if( f == "maxsum" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("maxsum",MPoly::POS_ALGEBRA,Template::MAXSUM,mk_smt(),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>("maxsum",MPoly::POS_ALGEBRA,Template::MAXSUM,std::move(smt),false,log);
 	} else if( f == "imax" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("imax",MPoly::POS_ALGEBRA,Template::IMAX,mk_smt(),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>("imax",MPoly::POS_ALGEBRA,Template::IMAX,std::move(smt),false,log);
 	} else if( f == "imaxsum" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("imaxsum",MPoly::POS_ALGEBRA,Template::IMAXSUM,mk_smt(),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>("imaxsum",MPoly::POS_ALGEBRA,Template::IMAXSUM,std::move(smt),false,log);
 	} else if( f == "sum_negsum" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"sum_negsum",tuple_algebra<Poly::Range,MPoly>({Poly::POS,Poly::NEG}), Template::SUM_NEGSUM, mk_smt(), false, log
+			"sum_negsum",tuple_algebra<Poly::Range,MPoly>({Poly::POS,Poly::NEG}), Template::SUM_NEGSUM, std::move(smt), false, log
 		);
 	} else if( f == "imaxsum_negsum" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"imaxsum_negsum", tuple_algebra<Poly::Range,MPoly>({Poly::POS,Poly::NEG}), Template::IMAXSUM_NEGSUM, mk_smt(), false, log
+			"imaxsum_negsum", tuple_algebra<Poly::Range,MPoly>({Poly::POS,Poly::NEG}), Template::IMAXSUM_NEGSUM, std::move(smt), false, log
 		);
 	} else if( f == "full_neg" ) {
-		proc, solver_key || log_key(log);
+		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"full_neg", tuple_algebra<Poly::Range,Poly>({Poly::FULL,Poly::NEG}), Template::FULL_NEG, mk_smt(), false, log
+			"full_neg", tuple_algebra<Poly::Range,Poly>({Poly::FULL,Poly::NEG}), Template::FULL_NEG, std::move(smt), false, log
 		);
 	} else if( f == "template" ) {
 		std::vector<Poly::Range> rans;
@@ -543,22 +540,22 @@ std::unique_ptr<TermOrder> TermOrder::make(
 			}
 		}
 		Exp exp = proc.get_arg();
-		proc, solver_key || log_key(log) || mono_key;
+		proc, log_key(log) || mono_key;
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"custom-template", tuple_algebra<Poly::Range,MPoly>(std::move(rans)), exp, mk_smt(), mono, log );
+			"custom-template", tuple_algebra<Poly::Range,MPoly>(std::move(rans)), exp, std::move(smt), mono, log );
 	} else if( f == "path-order" ) {
 		Opt<Exp> w;
 		Opt<PathOrder::StatusFun> status;
 		proc,
 			Exp::OnKey("weight") / [&]( auto const& val ){ w = {val}; } ||
 			Exp::OnKey("status") / [&]( auto const& val ){ status = {PathOrder::status_fun_of(val)}; } ||
-			log_key(log) || (w ? Exp::NO_KEY : solver_key);
+			log_key(log);
 		set_log();
 		return std::make_unique<PathOrder>(
 			w ?
-				std::unique_ptr<TermOrder>(MemoizedTermOrder::make(make(*w,default_smt,log))) :
-				std::make_unique<TrivOrder>(mk_smt()),
+				std::unique_ptr<TermOrder>(MemoizedTermOrder::make(make(*w,std::move(smt),log))) :
+				std::make_unique<TrivOrder>(std::move(smt)),
 			status ?
 				*status :
 				PathOrder::StatusFun( [](std::string const& f, Trs::Rank const& rank ){
@@ -603,7 +600,7 @@ Exp const LPO3_SPEC = Exp{"path-order", ":status",Exp{"map","3"}};
 
 void TermOrder::test() {
 	cout << "=== TermOrder ===" << endl;
-	auto z3 = Smt::Z3(Smt::LIA);
+	auto z3 = Smt::z3(Smt::LIA);
 	auto x = z3.declare_const("x",Smt::INT);
 	auto y = z3.declare_const("y",Smt::INT);
 	auto z = z3.declare_const("z",Smt::INT);
@@ -614,7 +611,7 @@ void TermOrder::test() {
 
 	auto lpo = TrsOrder::make(
 		std::make_unique<PathOrder>(
-			std::make_unique<TrivOrder>(Smt::Z3(Smt::LIA)),
+			std::make_unique<TrivOrder>(Smt::z3(Smt::LIA)),
 			PathOrder::StatusFun( [](auto,auto){ return PathOrder::Status::Mapped(2); } ),
 			RULE
 		)

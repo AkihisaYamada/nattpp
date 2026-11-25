@@ -160,10 +160,10 @@ Algebra<Sum<Template::Sym,Arg>,ArgTerm<Template::Sym>> Template::instantiator( S
 		}
 		if( auto const& f = fe->is_fun() ) {
 			if( f->name == Smt::ADD ) {
-				return chain(ArgTerm<Sym>(Smt::PostExp(0)),BINARY(operator+=),args);
+				return chain(ArgTerm<Sym>(Smt::Exp(0)),BINARY(operator+=),args);
 			}
 			if( f->name == Smt::MUL ) {
-				return chain(ArgTerm<Sym>(Smt::PostExp(1)),BINARY(operator*=),args);
+				return chain(ArgTerm<Sym>(Smt::Exp(1)),BINARY(operator*=),args);
 			}
 			if( f->name == Smt::ITE ) {
 				assert( args.size() == 3 );
@@ -195,8 +195,8 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 		uint16_t pos = poso | [&]{ return proc.get_arg().as_nat([](auto n){ return n < 255; }); };
 		auto inner = _deriver_of( proc.get_arg(), f, rank, {pos}, finfo, heuristic );
 		auto const& flag = _solver.declare_fresh(Smt::BOOL);
-		_solver.ass(flag >>= finfo.args[pos].used);
-		return {Template::Fun("ite"),flag,inner,Smt::PostExp(0)};
+		_solver.assert_(flag >>= finfo.args[pos].used);
+		return {Template::Fun("ite"),flag,inner,Smt::Exp(0)};
 	}
 	if( fun == "var" ) {
 		Opt<Smt::BaseSort> sort;
@@ -205,7 +205,7 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 			Exp::OnKey("constrain") / [&]( auto const& val ){ constrain = {val}; };
 		auto const& ret = _solver.declare_fresh( sort ? *sort : _solver.logic().base_sort() );
 		if( constrain ) {
-			_solver.ass(
+			_solver.assert_(
 				Smt::ALGEBRA.extend({
 					{"_",[&](auto){ return ret; }},
 					{"#mono",[&](auto){ return mono; }},
@@ -268,7 +268,7 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 	}
 	if( auto const& o = is_int(fun) ) {
 		proc, Exp::END;
-		return Smt::PostExp(*o);
+		return Smt::Exp(*o);
 	}
 	auto args = vector<Term<Sum<Template::Sym,Arg>>>();
 	while( auto const& arg = proc.gets_arg() ) {
@@ -276,7 +276,7 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 	}
 	proc, Exp::END;
 	if( fun == Smt::ADD ) {
-		Term<Sum<Sym,Arg>> ret = Smt::PostExp(0);
+		Term<Sum<Sym,Arg>> ret = Smt::Exp(0);
 		for( auto&& arg : args ) {
 			ret += std::move(arg);
 		}
@@ -560,8 +560,7 @@ void Template::test() {
 	cout << "der⟦a⟧ = " << der_term("a") << endl;
 	cout << "der⟦" << e << "⟧ = " << der_term(e) << endl;
 	cout << "Poly: " << der_intp(e) << endl;
-	cout << "Annotate: " << der_intp.annotate(e) << endl;
-	ArgTerm<Template::Sym> x = Smt::PostExp(1);
+	ArgTerm<Template::Sym> x = Smt::Exp(1);
 	x *= "foo";
 	cout << x << endl;
 	auto mat2b = Template::Deriver(MAT2B,z3,false,INIT&DEBUG);
@@ -572,5 +571,8 @@ void Template::test() {
 	auto fxy = Exp("f","x","y");
 	auto mfxy = mat_intp(fxy);
 	cout << "mat⟦" << fxy << "⟧ = " << mfxy << endl;
-	cout << "(<=? " << fxy << " x) : " << mfxy.order(mat_intp(Exp("x")),z3) << endl;
+	mfxy.memoize(z3);
+	auto xi = mat_intp(Exp("x"));
+	xi.memoize(z3);
+	cout << "(<=? " << fxy << " x) : " << mfxy.order(xi,z3) << endl;
 }

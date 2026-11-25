@@ -124,8 +124,8 @@ Poly operator*( Poly const& p1, Poly const& p2 ) {
 	return ret;
 }
 
-static Smt::PostExp order_sub( Poly const& p1, Poly const& p2 ) {
-	Smt::PostExp ge = true;
+static Smt::Exp order_sub( Poly const& p1, Poly const& p2 ) {
+	Smt::Exp ge = true;
 	iter2(p1.map(),p2.map(),[&]( auto it1, auto it2 ){// e1 * vars >= e2 * vars
 		auto const& e1 = it1->second.as_post();
 		auto const& e2 = it2->second.as_post();
@@ -147,21 +147,21 @@ static Smt::PostExp order_sub( Poly const& p1, Poly const& p2 ) {
 		auto const& e2 = it2->second.as_post();
 		switch( it2->first.range() ) {
 			case Poly::NONE: return;
-			case Poly::POS: ge = ge && Smt::PostExp(0).ge(e2); return;
-			case Poly::NEG: ge = ge && Smt::PostExp(0).le(e2); return;
-			case Poly::FULL: ge = ge && Smt::PostExp(0).eq(e2); return;
+			case Poly::POS: ge = ge && Smt::Exp(0).ge(e2); return;
+			case Poly::NEG: ge = ge && Smt::Exp(0).le(e2); return;
+			case Poly::FULL: ge = ge && Smt::Exp(0).eq(e2); return;
 		}
 	});
 	return ge;
 }
 
-Smt::PostExp Poly::ge( Poly const& y ) const {
+Smt::Exp Poly::ge( Poly const& y ) const {
 	return order_sub(*this,y) && (*this)[{}].as_post().ge(y[{}].as_post());
 }
-Smt::PostExp Poly::gt( Poly const& y ) const {
+Smt::Exp Poly::gt( Poly const& y ) const {
 	return order_sub(*this,y) && (*this)[{}].as_post().gt(y[{}].as_post());
 }
-Smt::PostExp Poly::separate( Poly const& y ) const {
+Smt::Exp Poly::separate( Poly const& y ) const {
 	return order_sub(y,*this) && y[{}].as_post().gt((*this)[{}].as_post());
 }
 Smt::Compare Poly::order( Poly const& y, Smt::Solver& solver ) const {
@@ -169,8 +169,8 @@ Smt::Compare Poly::order( Poly const& y, Smt::Solver& solver ) const {
 	auto const& yc = y[{}].as_post();
 	return { order_sub(*this,y) && xc.ge(yc), xc.gt(yc) };
 }
-Smt::PostExp Poly::bounded_below() const {
-	Smt::PostExp ret = true;
+Smt::Exp Poly::bounded_below() const {
+	Smt::Exp ret = true;
 	for( auto const& [v,c] : _map ) {
 		auto const& ce = c.as_post();
 		switch( v.range() ) {
@@ -182,8 +182,8 @@ Smt::PostExp Poly::bounded_below() const {
 	}
 	return ret;
 }
-Smt::PostExp Poly::bounded_above() const {
-	Smt::PostExp ret = true;
+Smt::Exp Poly::bounded_above() const {
+	Smt::Exp ret = true;
 	for( auto const& [v,c] : _map ) {
 		auto const& ce = c.as_post();
 		switch( v.range() ) {
@@ -196,7 +196,7 @@ Smt::PostExp Poly::bounded_above() const {
 	return ret;
 }
 
-Smt::PostExp Poly::gt_cond( Poly const& y, Poly const& s, Poly const& t ) const {
+Smt::Exp Poly::gt_cond( Poly const& y, Poly const& s, Poly const& t ) const {
 	return y.bounded_above() && [&]{
 		return t.bounded_below() && [&]{
 			auto const& yc = y[{}].as_post(), tc = t[{}].as_post();
@@ -299,21 +299,21 @@ MPoly ite( MPoly const& cm, MPoly const& tm, MPoly const& em ) {
 	}
 	return ret;
 }
-Smt::PostExp MPoly::ge( MPoly const& y ) const {
-	return Smt::PostExp::conj( y._set, [&]( auto const& yp ){
-		return Smt::PostExp::disj( _set, [&]( auto const& xp ){ return xp.ge(yp); } );
+Smt::Exp MPoly::ge( MPoly const& y ) const {
+	return Smt::Exp::conj( y._set, [&]( auto const& yp ){
+		return Smt::Exp::disj( _set, [&]( auto const& xp ){ return xp.ge(yp); } );
 	} );
 }
-Smt::PostExp MPoly::separate( MPoly const& y ) const {
-	return Smt::PostExp::conj( _set, [&]( auto const& xp ){
-		return Smt::PostExp::disj( y._set, [&]( auto const& yp ){ return xp.separate(yp); } );
+Smt::Exp MPoly::separate( MPoly const& y ) const {
+	return Smt::Exp::conj( _set, [&]( auto const& xp ){
+		return Smt::Exp::disj( y._set, [&]( auto const& yp ){ return xp.separate(yp); } );
 	} );
 }
 
 Smt::Compare MPoly::order( MPoly const& y, Smt::Solver& solver ) const {
-	Smt::PostExp ge_all = true, gt_all = true;
+	Smt::Exp ge_all = true, gt_all = true;
 	for( auto const& yp : y._set ){
-		Smt::PostExp some_ge = false, some_gt = false;
+		Smt::Exp some_ge = false, some_gt = false;
 		for( auto const& xp : _set ){
 			auto sub = solver.let(Smt::BOOL,order_sub(xp,yp));
 			auto const& c1 = solver.expand(xp[{}]);
@@ -326,16 +326,16 @@ Smt::Compare MPoly::order( MPoly const& y, Smt::Solver& solver ) const {
 	}
 	return {ge_all,gt_all};
 }
-Smt::PostExp MPoly::gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) const {
+Smt::Exp MPoly::gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) const {
 	// max s ≥ max t ⟹ max x > max y
 	// (∀tp. ∃sp. sp ≥ tp) ⟹ ∀yp. ∃xp. xp > yp
 	// ∀yp. ∃xp. (∀tp. ∃sp. sp ≥ tp) ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. (∃sp. sp ≥ tp) ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. ∀sp. sp ≥ tp ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. ∀sp. xp + tp > sp + yp (sufficient)
-	return Smt::PostExp::conj( y._set, [&]( auto const& yp ){
-		return Smt::PostExp::disj( _set, [&]( auto const& xp ){
-			Smt::PostExp ret = xp.gt(yp);// unconditional
+	return Smt::Exp::conj( y._set, [&]( auto const& yp ){
+		return Smt::Exp::disj( _set, [&]( auto const& xp ){
+			Smt::Exp ret = xp.gt(yp);// unconditional
 			if( ret == true || !yp.is_const() ) { // give up using the condition
 				return ret;
 			}
@@ -347,7 +347,7 @@ Smt::PostExp MPoly::gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) co
 				// ∀sp. xp + tc > sp + yc
 				ret = ret || tp.bounded_below() && [&]{
 					auto const& tc = tp[{}].as_post();
-					return Smt::PostExp::conj( s._set, [&]( auto const& sp ){
+					return Smt::Exp::conj( s._set, [&]( auto const& sp ){
 						auto const& sc = sp[{}].as_post();
 						if( sp.is_const() ) {// constant >= constant is useful only when it is false
 							return !sc.ge(tc);
@@ -397,7 +397,7 @@ int Poly::test() {
 	cout << subst(Exp{"f","x"}) << endl;
 	auto subst2 = Subst<string>{{"x",Exp{"g","x"}}};
 	cout << subst2(Exp{"f","x","x"}) << endl;
-	auto z3 = Smt::Z3(Smt::QF_LIA);
+	auto z3 = Smt::z3(Smt::QF_LIA);
 	auto c1 = z3.declare_const("c1",Smt::INT);
 	auto c2 = z3.declare_const("c2",Smt::INT);
 	auto wa = z3.declare_const("wa",Smt::INT);
@@ -424,6 +424,8 @@ int Poly::test() {
 	auto ppost = z3.expand(ppre);
 	cout << "Smt exp: " << ppre << " --> " << ppost << endl;
 	cout << "Smt order exp: " << p.vars().quantify(Smt::INT,ppost) << " --> " << z3.expand(p.as_smt()) << endl;
+	p.memoize(z3);
+	q.memoize(z3);
 	cout << "Smt order: " << p.ge(q) << endl;
 
 	return 0;

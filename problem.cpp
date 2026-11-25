@@ -244,7 +244,7 @@ void Problem::make_dps( uint8_t edge_len ) & {
 		collect_dps(dps,l,app(F,ls),*ASSERTED(sig.gets(F)),r,*this,uses,uses_map);
 		uses_map.emplace(org,std::move(uses));
 	}
-	dp_use_map = ConstGraph(uses_map).trancl();
+	dp_use_map = Graph(uses_map).trancl();
 	// creating dependency graph
 	auto& component = components.emplace_back();
 	for( auto i : dps ) {
@@ -295,7 +295,7 @@ void Problem::init_uses() & {
 			uses_map.emplace(i,std::move(uses));
 		}
 	}
-	dp_use_map = ConstGraph(uses_map).trancl();
+	dp_use_map = Graph(uses_map).trancl();
 };
 
 bool Problem::decomp_sccs() & {
@@ -347,7 +347,7 @@ ostream& Problem::print( ostream& os ) const& {
 	Trs::print_sig(os,sig,"\n");
 	Trs::print_rules(os,rules,"\n");
 	for( auto const& c : components ) {
-		os << "\n(component" << ConstGraph(c.graph).print_nodes("\n  ") << ')' << flush;
+		os << "\n(component" << Graph(c.graph).print_nodes("","\n  ","\n  ") << ')' << flush;
 	}
 	return os;
 }

@@ -17,27 +17,27 @@ Printable print_map( auto const& map ){
 
 void graph_test() {
 	cerr << "=== Graph ===" << endl;
-	auto g = ConstGraph<int>({
-		{0,{1}},
-		{1,{2}},
-		{2,{0,3}},
-		{3,{4}},
-		{4,{5}},
-		{5,{3,6}},
-		{6,{7}},
-		{7,{6}},
-		{8,{7}}
+	auto g = Graph<std::string>({
+		{"n0",{"n1"}},
+		{"n1",{"n2"}},
+		{"n2",{"n0","n3"}},
+		{"n3",{"n4"}},
+		{"n4",{"n5"}},
+		{"n5",{"n3","n6"}},
+		{"n6",{"n7"}},
+		{"n7",{"n6"}},
+		{"n8",{"n7"}}
 	});
 	cout << g << endl;
-	cout << print_sccs<int>(g.sccs());
-	cout << "(trancl" << ConstGraph<int>(g.trancl()).print_nodes("\n  ","\n  ") << ')' << endl;
-	auto g2 = ConstGraph<int>({
+	cout << print_sccs(g.sccs());
+	cout << "trancl: " << Graph(g.trancl()) << endl;
+	auto g2 = Graph<int>({
 		{0,{1}},
 		{1,{2}},
 		{2,{0,3}},
 		{3,{}}
 	});
 	cout << g2 << endl;
-	cout << print_sccs<int>(g2.sccs());
-	cout << "(trancl" << ConstGraph<int>(g2.trancl()).print_nodes("\n  ","\n  ") << ')' << endl;
+	cout << print_sccs(g2.sccs());
+	cout << "trancl: " << Graph(g2.trancl()) << endl;
 }

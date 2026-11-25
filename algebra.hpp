@@ -59,20 +59,6 @@ public:
 	}
 	using ASig = std::pair<F,T>;
 	using ATerm = Term<ASig>;
-	/**
-	 * @brief Annotates a term with its evaluation
-	 */
-	ATerm annotate( Term<F> const& e ) const& {
-		std::vector<ATerm> aargs;
-		std::vector<T> vargs;
-		for( auto& arg : e.args() ) {
-			ATerm aarg = annotate(arg);
-			vargs.push_back(aarg.fun().second);
-			aargs.push_back(std::move(aarg));
-		}
-		T v = _intp( e.fun(), std::move(vargs) );
-		return ATerm(std::in_place,ASig(e.fun(),std::move(v)),std::move(aargs));
-	}
 };
 
 /** @brief The term algebra */

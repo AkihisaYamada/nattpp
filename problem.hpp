@@ -22,7 +22,7 @@ struct Problem : public Trs {
 	} format;
 	Set<ruleId> rule_ids;// ids of original rules. will be set in DP mode
 	Map<ruleId,Set<ruleId>> uses_map;// will be ready by make_dps
-	Map<ruleId,Ref<Set<ruleId>>> dp_use_map;// will be ready by make_dps
+	Map<ruleId,Shared<Set<ruleId>>> dp_use_map;// will be ready by make_dps
 	struct Component {
 		Map<ruleId,Set<ruleId>> graph;
 	};

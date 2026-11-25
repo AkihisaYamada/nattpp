@@ -21,7 +21,7 @@ public:
 	public:
 		std::string name() && { return _name; }
 		std::string const& name() const& { return _name; }
-		static BaseSort of( Exp const& );
+		static BaseSort of( ::Exp const& );
 		friend Smt;
 		bool operator==( Smt::BaseSort const& y ) const& = default;
 	};
@@ -152,7 +152,7 @@ public:
 	};
 	class Sort {
 		struct _Cons;
-		Sum<BaseSort,Ref<_Cons>> _un;
+		Sum<BaseSort,Shared<_Cons>> _un;
 	public:
 		Sort( BaseSort const& base ) : _un(base) {}
 		Sort( Sort const& x, Sort const& y );
@@ -160,7 +160,7 @@ public:
 			return _un.ref<BaseSort>();
 		}
 		OptRef<_Cons> cons() const &;
-		static Sort of( Exp const& x );
+		static Sort of( ::Exp const& x );
 	};
 
 	static BaseSort const BOOL, INT, REAL;
@@ -173,7 +173,7 @@ public:
 	public:
 		bool linear() const { return _linear; }
 		BaseSort const& base_sort() const& { return _base_sort; }
-		static Logic of( Exp const& );
+		static Logic of( ::Exp const& );
 	};
 	static Logic const QF_LIA, QF_LRA, LIA, LRA, QF_NIA, QF_NRA, NIA, NRA;
 	using Fun = Sum<std::string,Val>;
@@ -202,58 +202,58 @@ public:
 	class Exists : public LocalDecl {
 	public: using LocalDecl::LocalDecl;
 	};
-	class PostExp;
+	class Exp;
 	class PreExp;
-	static PostExp const TRUE, FALSE;
+	static Exp const TRUE, FALSE;
 	class Compare;
-	class PostExp {
+	class Exp {
 		friend Smt;
 		Term<Fun> _term;
-		PostExp( Term<Fun> const& term ) : _term(term) {}
-		PostExp( char const* str ) : _term(str) {}
-		friend std::ostream& operator<<( std::ostream& os, Smt::PostExp const& e ) {
+		Exp( Term<Fun> const& term ) : _term(term) {}
+		Exp( char const* str ) : _term(str) {}
+		friend std::ostream& operator<<( std::ostream& os, Smt::Exp const& e ) {
 			return os << (Term<Smt::Fun>)e;
 		}
 	public:
-		PostExp( PostExp const& ) = default;
-		PostExp( PostExp && ) = default;
+		Exp( Exp const& ) = default;
+		Exp( Exp && ) = default;
 		template<class T> requires std::same_as<T,bool>// trick to disallow match after cast to bool
-		PostExp( T b ) : _term( b ? TRUE : FALSE ) {}
-		PostExp( int i ) : _term(Val(i)) {}
-		PostExp( long i ) : _term(Val(i)) {}
-		PostExp( Val v ) : _term(v) {}
-		PostExp( Local&& x ) : _term(x.name()) {}
-		friend Smt::PostExp operator&&( Smt::PostExp const& x, Smt::PostExp const& y );
-		friend Smt::PostExp operator&&( Smt::PostExp const& x, std::function<Smt::PostExp()> const& y ) {
+		Exp( T b ) : _term( b ? TRUE : FALSE ) {}
+		Exp( int i ) : _term(Val(i)) {}
+		Exp( long i ) : _term(Val(i)) {}
+		Exp( Val v ) : _term(v) {}
+		Exp( Local&& x ) : _term(x.name()) {}
+		friend Smt::Exp operator&&( Smt::Exp const& x, Smt::Exp const& y );
+		friend Smt::Exp operator&&( Smt::Exp const& x, std::function<Smt::Exp()> const& y ) {
 			if( x == false ) return x;
 			return x && y();
 		}
-		friend Smt::PostExp operator||( Smt::PostExp const& x, Smt::PostExp const& y );
-		friend Smt::PostExp operator||( Smt::PostExp const& x, std::function<Smt::PostExp()> const& y ) {
+		friend Smt::Exp operator||( Smt::Exp const& x, Smt::Exp const& y );
+		friend Smt::Exp operator||( Smt::Exp const& x, std::function<Smt::Exp()> const& y ) {
 			if( x == true ) return x;
 			return x || y();
 		}
-		friend PostExp operator>>=( ForAll&& x, PostExp const& body ) {
+		friend Exp operator^=( ForAll&& x, Exp const& body ) {
 			return Term<Fun>("forall",Term<Fun>{"",Term<Fun>{std::move(x._name),std::move(x._sort).name()}},body);
 		}
-		friend PostExp operator>>=( Exists&& x, PostExp const& body ) {
+		friend Exp operator^=( Exists&& x, Exp const& body ) {
 			return Term<Fun>("exists",Term<Fun>{"",Term<Fun>{std::move(x._name),std::move(x._sort).name()}},body);
 		}
 		operator Term<Fun> const&() const& {
 			return _term;
 		}
-		PostExp& operator=( PostExp const& other ) & {
+		Exp& operator=( Exp const& other ) & {
 			_term = other._term;
 			return *this;
 		}
-		PostExp& operator=( PostExp&& other ) & {
+		Exp& operator=( Exp&& other ) & {
 			_term = std::move(other._term);
 			return *this;
 		}
-		bool operator==( PostExp const& other ) const {
+		bool operator==( Exp const& other ) const {
 			return _term == other._term;
 		}
-		bool operator!=( PostExp const& other ) const {
+		bool operator!=( Exp const& other ) const {
 			return _term != other._term;
 		}
 		Opt<std::string> is_app() && { return std::move(_term).fun().ref<std::string>(); }
@@ -281,28 +281,28 @@ public:
 			assert(opt);
 			return *opt;
 		}
-		Opt<std::tuple<PostExp,PostExp,PostExp>> is_ite() const &;
-		PostExp operator>>=( PostExp const& y ) const;
+		Opt<std::tuple<Exp,Exp,Exp>> is_ite() const &;
+		Exp operator>>=( Exp const& y ) const;
 		PreExp operator>>=( PreExp const& y ) const;
-		PostExp eq( PostExp const& y ) const;
-		PostExp le( PostExp const& y ) const;
-		PostExp ge( PostExp const& y ) const;
-		PostExp gt( PostExp const& y ) const;
-		PostExp lt( PostExp const& y ) const;
-		PostExp operator!() const;
-		PostExp operator-() const;
-		friend PostExp operator+( PostExp const& x, PostExp const& y );
-		PostExp& mul_eq( PostExp const&, bool linear ) &;
-		PostExp cons( PostExp const& y ) const {
+		Exp eq( Exp const& y ) const;
+		Exp le( Exp const& y ) const;
+		Exp ge( Exp const& y ) const;
+		Exp gt( Exp const& y ) const;
+		Exp lt( Exp const& y ) const;
+		Exp operator!() const;
+		Exp operator-() const;
+		friend Exp operator+( Exp const& x, Exp const& y );
+		Exp& mul_eq( Exp const&, bool linear ) &;
+		Exp cons( Exp const& y ) const {
 			return Term<Fun>(CONS,*this,y);
 		}
-		Compare order( PostExp const& y ) const;
-		PostExp separate( PostExp const& y ) const;
-		Exp exp() const;
-		static PostExp disj( auto i, auto const& end, auto const& f ) {
+		Compare order( Exp const& y ) const;
+		Exp separate( Exp const& y ) const;
+		::Exp exp() const;
+		static Exp disj( auto i, auto const& end, auto const& f ) {
 			std::vector<Term<Fun>> ds;
 			for( ; i != end; i++ ) {
-				PostExp const& fx = f(i);
+				Exp const& fx = f(i);
 				if( fx == true ) return true;
 				if( fx != false ) ds.push_back(fx._term);
 			}
@@ -312,17 +312,17 @@ public:
 			}
 			return app(OR,std::move(ds));
 		}
-		static PostExp disj( auto const& xs, auto const& f ) {
-			return disj( xs.begin(), xs.end(), [&]( auto const& i )->PostExp{ return f(*i); } );
+		static Exp disj( auto const& xs, auto const& f ) {
+			return disj( xs.begin(), xs.end(), [&]( auto const& i )->Exp{ return f(*i); } );
 		}
-		static PostExp disj( auto const& xs ) {
+		static Exp disj( auto const& xs ) {
 			return disj( xs, []( auto const& x ){ return x; } );
 		}
 
-		static PostExp conj( auto i, auto const& end, auto const& f ) {
+		static Exp conj( auto i, auto const& end, auto const& f ) {
 			std::vector<Term<Fun>> cs;
 			for( ; i != end; i++ ) {
-				PostExp const& fx = f(i);
+				Exp const& fx = f(i);
 				if( fx == false ) return false;
 				if( fx != true ) cs.push_back(fx._term);
 			}
@@ -332,40 +332,40 @@ public:
 			}
 			return app(AND,std::move(cs));
 		}
-		static PostExp conj( auto const& xs, auto const& f ) {
-			return conj( xs.begin(), xs.end(), [&]( auto const& i )->PostExp{ return f(*i); } );
+		static Exp conj( auto const& xs, auto const& f ) {
+			return conj( xs.begin(), xs.end(), [&]( auto const& i )->Exp{ return f(*i); } );
 		}
 	};
-	static PostExp car( PostExp const& arg );
-	static PostExp cdr( PostExp const& arg );
+	static Exp car( Exp const& arg );
+	static Exp cdr( Exp const& arg );
 	struct Compare {
-		PostExp ge, str;
+		Exp ge, str;
 	};
 	class PreExp {
 		friend Smt;
 		class App;
 		class Let;
-		using Lazy = std::function<PostExp(Smt::Solver&)>;
+		using Lazy = std::function<Exp(Smt::Solver&)>;
 		class _PreForAll;
 		class _PreExists;
-		Sum<PostExp,Ref<App>,Ref<_PreForAll>,Ref<_PreExists>,Ref<Let>,Lazy> _un;
-		explicit PreExp( Sort const& sort, PreExp const& val, std::function<PreExp(PostExp const&)> body ) :
-			_un(Ref<Let>::make(val,sort,body)) {}
+		Sum<Exp,Shared<App>,Shared<_PreForAll>,Shared<_PreExists>,Shared<Let>,Lazy> _un;
+		explicit PreExp( Sort const& sort, PreExp const& val, std::function<PreExp(Exp const&)> body ) :
+			_un(Shared<Let>::make(val,sort,body)) {}
 		explicit PreExp( std::string const& fun, std::vector<PreExp>&& args ) :
-			_un(Ref<App>::make(fun,std::move(args))) {
+			_un(Shared<App>::make(fun,std::move(args))) {
 		}
 		explicit PreExp( ForAll&& x, PreExp const& body ) :
-			_un(Ref<_PreForAll>::make(std::move(x),body)) {
+			_un(Shared<_PreForAll>::make(std::move(x),body)) {
 		}
 		explicit PreExp( Exists&& x, PreExp const& body ) :
-			_un(Ref<_PreExists>::make(std::move(x),body)) {
+			_un(Shared<_PreExists>::make(std::move(x),body)) {
 		}
 		friend std::ostream& operator<<( std::ostream& os, Smt::PreExp const& e );
 	public:
-		PreExp( PostExp const& e ) : _un(e) {}
+		PreExp( Exp const& e ) : _un(e) {}
 	    template<class... Args>
-	        requires std::constructible_from<PostExp, Args...>
-	    PreExp(Args&&... args) : _un(PostExp(std::forward<Args>(args)...)) {}
+	        requires std::constructible_from<Exp, Args...>
+	    PreExp(Args&&... args) : _un(Exp(std::forward<Args>(args)...)) {}
 		template<typename T>
 			requires std::is_constructible_v<Lazy,T>
 		PreExp( T const& lazy ) : _un(std::in_place_type<Lazy>,lazy) {}
@@ -378,23 +378,23 @@ public:
 		friend PreExp operator>>=( Exists&& x, PreExp const& body ) {
 			return PreExp(std::move(x),body);
 		}
-		Opt<PostExp> is_post() && {
-			return std::move(_un).ref<PostExp>();
+		Opt<Exp> is_post() && {
+			return std::move(_un).ref<Exp>();
 		}
-		Opt<PostExp const&> is_post() const& {
-			return _un.ref<PostExp>();
+		Opt<Exp const&> is_post() const& {
+			return _un.ref<Exp>();
 		}
 		OptRef<App> is_app() && {
-			return std::move(_un).ref<Ref<App>>() >>= []( auto ref )->OptRef<App>{ return ref; };
+			return std::move(_un).ref<Shared<App>>() >>= []( auto ref )->OptRef<App>{ return ref; };
 		}
 		Opt<App const&> is_app() const& {
-			return _un.ref<Ref<App>>() >>= []( auto ref )->Opt<App const&>{ return {*ref}; };
+			return _un.ref<Shared<App>>() >>= []( auto ref )->Opt<App const&>{ return {*ref}; };
 		}
 		OptRef<Let> is_let() && {
-			return std::move(_un).ref<Ref<Let>>() >>= []( auto ref )->OptRef<Let>{ return ref; };
+			return std::move(_un).ref<Shared<Let>>() >>= []( auto ref )->OptRef<Let>{ return ref; };
 		}
 		Opt<Let const&> is_let() const& {
-			return _un.ref<Ref<Let>>() >>= []( auto ref )->Opt<Let const&>{ return {*ref}; };
+			return _un.ref<Shared<Let>>() >>= []( auto ref )->Opt<Let const&>{ return {*ref}; };
 		}
 		Opt<Lazy> is_lazy() && {
 			return {std::move(_un).ref<Lazy>()};
@@ -403,17 +403,17 @@ public:
 			return _un.ref<Lazy>();
 		}
 		OptRef<_PreForAll> is_forall() && {
-			return std::move(_un).ref<Ref<_PreForAll>>() >>= []( auto ref )->OptRef<_PreForAll>{ return ref; };
+			return std::move(_un).ref<Shared<_PreForAll>>() >>= []( auto ref )->OptRef<_PreForAll>{ return ref; };
 		}
 		Opt<_PreForAll const&> is_forall() const& {
-			return _un.ref<Ref<_PreForAll>>() >>= []( auto ref )->Opt<_PreForAll const&>{ return {*ref}; };
+			return _un.ref<Shared<_PreForAll>>() >>= []( auto ref )->Opt<_PreForAll const&>{ return {*ref}; };
 		}
-		Exp exp() const;
-		PostExp as_post() && {
+		::Exp exp() const;
+		Exp as_post() && {
 			if( auto const& op = is_post() ) return *op;
 			throw Error("#smt",exp());
 		}
-		PostExp const& as_post() const& {
+		Exp const& as_post() const& {
 			return *ASSERTED(is_post());
 		}
 		friend PreExp operator&&( PreExp const& x, PreExp const& y );
@@ -421,7 +421,7 @@ public:
 		static PreExp disj( auto&& begin, auto&& end, auto&& f ) {
 			return [begin=std::move(begin),end=std::move(end),f=std::move(f)]( Solver& solver ){
 				auto i = std::move(begin);
-				PostExp ret = false;
+				Exp ret = false;
 				for( ; i != end; i++ ) {
 					ret = ret || solver.expand(f(i));
 					if( ret == true ) return ret;
@@ -432,7 +432,7 @@ public:
 		static PreExp conj( auto&& begin, auto&& end, auto&& f ) {
 			return [begin=std::move(begin),end=std::move(end),f=std::move(f)]( Solver& solver ){
 				auto i = std::move(begin);
-				PostExp ret = true;
+				Exp ret = true;
 				for( ; i != end; i++ ) {
 					ret = ret && solver.expand(f(i));
 					if( ret == false ) return ret;
@@ -471,14 +471,14 @@ public:
 		PreExp cons( PreExp const& y ) const {
 			return PreExp(CONS,{*this,y});
 		}
-		friend inline bool operator==( Smt::PreExp const& x, Smt::PostExp const& y ) {
-			if( auto const& o = x._un.ref<PostExp>() ) {
+		friend inline bool operator==( Smt::PreExp const& x, Smt::Exp const& y ) {
+			if( auto const& o = x._un.ref<Exp>() ) {
 				return *o == y;
 			}
 			return false;
 		}
-		friend inline bool operator==( Smt::PostExp const& x, Smt::PreExp const& y ) {
-			if( auto const& o = y._un.ref<PostExp>() ) {
+		friend inline bool operator==( Smt::Exp const& x, Smt::PreExp const& y ) {
+			if( auto const& o = y._un.ref<Exp>() ) {
 				return x == *o;
 			}
 			return false;
@@ -490,14 +490,14 @@ public:
 	static PreExp cdr( PreExp const& arg ) {
 		return PreExp{CDR,{arg}};
 	}
-	static PostExp ite( PostExp const& i, PostExp const& t, PostExp const& e );
+	static Exp ite( Exp const& i, Exp const& t, Exp const& e );
 	static PreExp ite( PreExp const& i, PreExp const& t, PreExp const& e ) {
 		if( t.is_post() && [&]( auto const& tp ){
 			return e.is_post() && [&]( auto const& ep ){ return tp == ep; };
 		} ) return t;
 		return PreExp(ITE,{i,t,e});
 	}
-	static PostExp mul( PostExp x, PostExp const& y, bool linear ) {
+	static Exp mul( Exp x, Exp const& y, bool linear ) {
 		return x.mul_eq(y,linear);
 	}
 private:
@@ -523,7 +523,7 @@ public:
 		Let( Let const& ) = delete;
 	public:
 		explicit Let( Sort const& sort, PreExp const& val ) : sort(sort), val(val) {}
-		PreExp operator^( std::function<PreExp(PostExp const&)> body ) const {
+		PreExp operator^( std::function<PreExp(Exp const&)> body ) const {
 			return PreExp(sort,val,body);
 		}
 	};
@@ -531,7 +531,7 @@ public:
 	class Reader : public ::Reader {
 	public:
 		using ::Reader::Reader;
-		PostExp read_post_exp();
+		Exp read_post_exp();
 	};
 	class Solver {
 		friend Smt;
@@ -548,21 +548,21 @@ public:
 	public:
 		Solver( Solver&& other ) = default;
 		Logic const& logic() const& { return _logic; }
-		PostExp declare_const( std::string const& name, BaseSort const& sort ) &;
-		PostExp declare_fresh( BaseSort const& sort ) {
+		Exp declare_const( std::string const& name, BaseSort const& sort ) &;
+		Exp declare_fresh( BaseSort const& sort ) {
 			std::string ret = _make_fresh();
 			return declare_const(ret,sort);
 		}
-		PostExp expand( PreExp const& p, bool let = true );
-		PostExp define_fun(
+		Exp expand( PreExp const& p, bool let = true );
+		Exp define_fun(
 			std::string const& name,
 			std::initializer_list<std::pair<std::string,std::string>> const& params,
 			BaseSort const& sort,
-			PostExp const& body
+			Exp const& body
 		) &;
 		template<class T>
-			requires (!std::is_convertible_v<T,PostExp> && std::is_convertible_v<T,PreExp>)
-		PostExp define_fun(
+			requires (!std::is_convertible_v<T,Exp> && std::is_convertible_v<T,PreExp>)
+		Exp define_fun(
 			std::string const& name,
 			std::initializer_list<std::pair<std::string,std::string>> const& params,
 			BaseSort const& sort,
@@ -570,22 +570,22 @@ public:
 		) & {
 			return define_fun(name,params,sort,expand(body));
 		}
-		PostExp let( Sort const& sort, PostExp const& val ) &;
-		PostExp let( PostExp const& val ) & {
+		Exp let( Sort const& sort, Exp const& val ) &;
+		Exp let( Exp const& val ) & {
 			return let(_logic._base_sort,val);
 		}
-		PostExp let( Sort const& sort, PreExp const& val ) & {
+		Exp let( Sort const& sort, PreExp const& val ) & {
 			return let(sort,expand(val));
 		}
-		PostExp let( PreExp const& val ) & {
+		Exp let( PreExp const& val ) & {
 			return let(_logic._base_sort,expand(val));
 		}
 		Compare let( Compare const& val ) & {
 			return Smt::Compare( let(Smt::BOOL,val.ge),let(Smt::BOOL,val.str));
 		}
-		Solver& ass( PostExp const& e ) &;
-		Solver& ass( PreExp const& p ) & {
-			return ass(expand(p));
+		Solver& assert_( Exp const& e ) &;
+		Solver& assert_( PreExp const& p ) & {
+			return assert_(expand(p));
 		}
 		Solver& push() &;
 		Solver& pop() &;
@@ -600,35 +600,31 @@ public:
 		bool is_unsat() const {
 			return _status == UNSAT;
 		}
-		PostExp get_value( PostExp const& e ) &;
-		PostExp get_value( PreExp const& e ) &;
-		static Solver of( Exp const& );
+		Exp get_value( Exp const& e ) &;
+		Exp get_value( PreExp const& e ) &;
+		static Solver of( ::Exp const& );
 	private:
-		PostExp _get_value( PostExp const& e ) &;
-		PostExp _get_value_base( PostExp const& e ) &;
-		PostExp _get_value( PreExp const& e ) &;
+		Exp _get_value( Exp const& e ) &;
+		Exp _get_value_base( Exp const& e ) &;
+		Exp _get_value( PreExp const& e ) &;
 	};
-	class Z3 : public Solver {
-	public:
-		Z3( Logic const& logic, Opt<OStream> && tee = {}, bool use_let = true ) :
-			Solver( std::make_unique<Proc>("z3",std::vector{"z3","-smt2","-in"},std::move(tee)), logic, use_let ) {}
-	};
-	class CVC5 : public Solver {
-	public:
-		CVC5( Logic const& logic, Opt<OStream> && tee = {}, bool no_let = true ) :
-			Solver( std::make_unique<Proc>("cvc5",std::vector{"cvc5","--incremental","--produce-models"},std::move(tee)), logic, no_let ) {}
-	};
+	static Solver z3( Logic const& logic, Opt<OStream> && tee = {}, bool use_let = true ) {
+		return Solver( std::make_unique<Proc>("z3",std::vector{"z3","-smt2","-in"},std::move(tee)), logic, use_let );
+	}
+	static Solver cvc5( Logic const& logic, Opt<OStream> && tee = {}, bool use_let = true ) {
+		return Solver( std::make_unique<Proc>("cvc5",std::vector{"cvc5","--incremental","--produce-models"},std::move(tee)), logic, use_let );
+	}
 	static int test();
 };
 
 struct Smt::Sort::_Cons {
 	Sort first, second;
 };
-inline Smt::Sort::Sort( Sort const& x, Sort const& y ) : _un(Ref<_Cons>::make(x,y)) {}
+inline Smt::Sort::Sort( Sort const& x, Sort const& y ) : _un(Shared<_Cons>::make(x,y)) {}
 inline OptRef<Smt::Sort::_Cons> Smt::Sort::cons() const & {
-	return _un.ref<Ref<_Cons>>() >>= [](auto ref)->OptRef<_Cons>{ return {ref}; };
+	return _un.ref<Shared<_Cons>>() >>= [](auto ref)->OptRef<_Cons>{ return {ref}; };
 }
-inline Smt::Compare Smt::PostExp::order( Smt::PostExp const& y ) const {
+inline Smt::Compare Smt::Exp::order( Smt::Exp const& y ) const {
 	if( *this == y ) return { true, false };
 	return {this->ge(y),this->ge(y)};
 }
@@ -639,7 +635,7 @@ struct Smt::PreExp::App {
 struct Smt::PreExp::Let {
 	PreExp val;
 	Sort sort;
-	std::function<PreExp(PostExp const&)> body;
+	std::function<PreExp(Exp const&)> body;
 };
 struct Smt::PreExp::_PreForAll {
 	ForAll var;
@@ -653,10 +649,10 @@ struct Smt::PreExp::_PreExists {
 inline Smt::Sort operator,( Smt::Sort const& x, Smt::Sort const& y ) {
 	return Smt::Sort(x,y);
 }
-inline Smt::PostExp& operator+=( Smt::PostExp& x, Smt::PostExp const& y ) {
+inline Smt::Exp& operator+=( Smt::Exp& x, Smt::Exp const& y ) {
 	return x = x + y;
 }
-inline Smt::PostExp operator,( Smt::PostExp const& x, Smt::PostExp const& y ) {
+inline Smt::Exp operator,( Smt::Exp const& x, Smt::Exp const& y ) {
 	return x.cons(y);
 }
 
@@ -669,14 +665,14 @@ inline Smt::PreExp operator||( Smt::PreExp const& x, Smt::PreExp const& y ) {
 inline Smt::PreExp& operator+=( Smt::PreExp& x, Smt::PreExp const& y ) {
 	return x = x+y;
 }
-inline Smt::PreExp operator*( Smt::PostExp const& x, Smt::PreExp const& y ) {
+inline Smt::PreExp operator*( Smt::Exp const& x, Smt::PreExp const& y ) {
 	return Smt::PreExp(x) * y;
 }
 inline Smt::PreExp operator,( Smt::PreExp const& x, Smt::PreExp const& y ) {
 	return x.cons(y);
 }
-inline Smt::PreExp Smt::PostExp::operator>>=( Smt::PreExp const& y ) const {
-	return PreExp(*this >>= y);
+inline Smt::PreExp Smt::Exp::operator>>=( Smt::PreExp const& y ) const {
+	return PreExp(*this) >>= y;
 }
 
 inline std::ostream& operator<<( std::ostream& os, Smt::BaseSort const& x ) {
@@ -690,11 +686,11 @@ inline std::ostream& operator<<( std::ostream& os, Smt::Compare const& c ) {
 	return os << '{' << c.ge << ", " << c.str << '}';
 }
 
-inline std::ostream& operator<<( std::ostream& os, Sum<std::string,Smt::PostExp> const& sum ){
+inline std::ostream& operator<<( std::ostream& os, Sum<std::string,Smt::Exp> const& sum ){
 	if( auto const& o = sum.ref<std::string>() ) {
 		return os << *o;
 	}
-	return os << *sum.ref<Smt::PostExp>();
+	return os << *sum.ref<Smt::Exp>();
 }
 
 #endif

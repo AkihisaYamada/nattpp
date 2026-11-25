@@ -83,7 +83,6 @@ int main( int argc, char* argv[] ) try {
 	enum { UNSET, SN, SOME } mode = UNSET;
 	Opt<StrDeriver> osubst;
 	Exp default_smt_spec = Exp{"z3","QF_LRA"};
-	Opt<Smt::BaseSort> default_sort;
 	int default_log = -1;
 	Opt<uint8_t> edge_len;
 	bool default_strategy = true;
@@ -121,11 +120,6 @@ int main( int argc, char* argv[] ) try {
 				{ "-order-some", { ":\torder some rule", [&]{
 					if( mode != UNSET ) throw Error("#duplicate-mode",opt);
 					mode = SOME;
-				}}},
-				{ "-sort", { " <sort>:\tspecify default SMT sort", [&]{
-					if( default_sort ) throw Error("#duplicate-sort");
-					require_arg();
-					default_sort.emplace( Smt::BaseSort::of(argv[i]) );
 				}}},
 				{ "-proof", { " <out>:\tspecify proof output", [&]{
 					if( oprf ) throw Error("#duplicate-proof");
@@ -174,7 +168,14 @@ int main( int argc, char* argv[] ) try {
 					auto reader = Reader(argv[i]);
 					while( reader.opens() ) {
 						if( reader.reads_sym("rule-remover") ) {
-							rulerem_specs.emplace_back(reader.read_exp());
+							auto& spec = rulerem_specs.emplace_back(reader.read_exp());
+							for(;;) {
+								if( reader.reads_key(":smt") ) {
+									spec.smt.emplace(reader.read_exp());
+								} else {
+									break;
+								}
+							}
 						} else if( reader.reads_sym("dp-remover") ) {
 							auto& spec = dprem_specs.emplace_back(reader.read_exp());
 							for(;;) {
@@ -187,7 +188,7 @@ int main( int argc, char* argv[] ) try {
 								} else {
 									break;
 								}
-							};
+							}
 						} else {
 							throw reader.error("#syntax","\"malformed strategy\"");
 						}
@@ -228,9 +229,6 @@ int main( int argc, char* argv[] ) try {
 			}
 			exit_on_error = true;
 		}
-	}
-	if( !default_sort ) {
-		default_sort = {Smt::REAL};
 	}
 	if( default_log == -1 ) {
 		default_log = NONE;
@@ -292,14 +290,15 @@ int main( int argc, char* argv[] ) try {
 		return false;
 	};
 
+	auto do_print_usables = print_usables ? function([&]{
+		cerr << "(uses_graph" << Graph(p.uses_map).print_nodes("","\n  ","\n  ") << ')' << endl;
+		cerr << "(usables" << Graph(p.dp_use_map).print_nodes("","\n  ","\n  ") << ')' << endl;
+	}) : []{};
 	Set<std::string> heuristic;// TODO: improve
 	try {
 		if( p.mode == Problem::DP ) {
 			p.init_uses();
-			if( print_usables ) {
-				cerr << "(uses_graph" << ConstGraph(p.uses_map).print_nodes("\n  ") << ')' << endl;
-				cerr << "(usables" << ConstGraph(p.dp_use_map).print_nodes("\n  ") << ')' << endl;
-			}
+			do_print_usables();
 		} else {
 			for( auto const& [no,var] : p.extra_var ) {
 				if( print_proofs ) *prf << "(extra-var " << var << " :rule " << no << ')' << endl;
@@ -325,7 +324,7 @@ int main( int argc, char* argv[] ) try {
 			for( auto const& [x,smt] : rulerem_specs ) {
 				rule_removers.emplace_back(0,
 					TrsOrder::make(
-						TermOrder::make(x,[&]{ return Smt::Solver::of(smt.value_or(default_smt_spec)); },default_log)
+						TermOrder::make(x,Smt::Solver::of(smt.value_or(default_smt_spec)),default_log)
 					)
 				);
 			}
@@ -365,10 +364,7 @@ int main( int argc, char* argv[] ) try {
 				}
 				*prf << ')' << endl;
 			}
-			if( print_usables ) {
-				cerr << "(uses_graph" << ConstGraph(p.uses_map).print_nodes("\n  ") << ')' << endl;
-				cerr << "(usables" << ConstGraph(p.dp_use_map).print_nodes("\n  ") << ')' << endl;
-			}
+			do_print_usables();
 			// superterm criterion
 			if( use_superterm_criterion ) {
 				if( print_steps ) *prf << "; trying superterm criterion..." << endl;
@@ -423,9 +419,7 @@ int main( int argc, char* argv[] ) try {
 			dp_removers.emplace_back(0,spec.edge,
 				UsableRuleOrder::make(
 					TrsOrder::make(
-						TermOrder::make(spec.exp,[&]{
-							return Smt::Solver::of(spec.smt.value_or(default_smt_spec));
-						},default_log)
+						TermOrder::make(spec.exp,Smt::Solver::of(spec.smt.value_or(default_smt_spec)),default_log)
 					),p,spec.usable
 				)
 			);

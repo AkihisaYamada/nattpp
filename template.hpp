@@ -37,19 +37,19 @@ struct Template {
 //		std::function<Smt::PostExp(std::string const&, size_t)> const simp;
 	public:
 		int log;
-		Smt::PostExp const mono;
+		Smt::Exp const mono;
 		struct ArgInfo {
-			Smt::PostExp infl, used;
+			Smt::Exp infl, used;
 		};
 		struct FunInfo {
-			Smt::PostExp triv;
+			Smt::Exp triv;
 			std::vector<ArgInfo> args;
 		};
 		Map<std::string,FunInfo> sig;
 		Deriver(
 			Exp const& e,
 			Smt::Solver& solver,
-			Smt::PostExp const& mono,
+			Smt::Exp const& mono,
 			int log
 		) : _template_exp(e),
 			_solver(solver),

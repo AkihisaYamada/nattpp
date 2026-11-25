@@ -45,8 +45,8 @@ Set<std::string> const Smt::FUNS = {
 	TRUE_F, FALSE_F, AND, OR, NOT, IMP, ITE, ADD, MUL, EQ, GE, LE, GT, CONS, CAR, CDR, LIST, NTH
 };
 
-Smt::PostExp const Smt::TRUE = PostExp(Term<Fun>(TRUE_F));
-Smt::PostExp const Smt::FALSE = PostExp(Term<Fun>(FALSE_F));
+Smt::Exp const Smt::TRUE = Exp(Term<Fun>(TRUE_F));
+Smt::Exp const Smt::FALSE = Exp(Term<Fun>(FALSE_F));
 
 ostream& operator<<( ostream& os, Smt::Rat const& r ) {
 	if( r.denom() == 1 ) {
@@ -127,7 +127,7 @@ string to_string( Smt::Fun const& fun ) {
 	assert(false);
 }
 
-Exp Smt::PostExp::exp() const {
+Exp Smt::Exp::exp() const {
 	return _term.map( []( Smt::Fun const& fun ){ return to_string(fun); } );
 }
 
@@ -149,7 +149,7 @@ Exp Smt::PreExp::exp() const {
 	assert(false);
 }
 
-Smt::PostExp operator&&( Smt::PostExp const& x, Smt::PostExp const& y ) {
+Smt::Exp operator&&( Smt::Exp const& x, Smt::Exp const& y ) {
 	if( x == true || y == false ) return y;
 	if( x == false || y == true ) return x;
 	std::vector<Term<Smt::Fun>> cs;
@@ -170,7 +170,7 @@ Smt::PostExp operator&&( Smt::PostExp const& x, Smt::PostExp const& y ) {
 	return app(Smt::AND,std::move(cs));
 }
 
-Smt::PostExp operator||( Smt::PostExp const& x, Smt::PostExp const& y ) {
+Smt::Exp operator||( Smt::Exp const& x, Smt::Exp const& y ) {
 	if( x == true || y == false ) return x;
 	if( x == false || y == true ) return y;
 	std::vector<Term<Smt::Fun>> ds;
@@ -191,7 +191,7 @@ Smt::PostExp operator||( Smt::PostExp const& x, Smt::PostExp const& y ) {
 	return app(Smt::OR,std::move(ds));
 }
 
-Smt::PostExp Smt::PostExp::operator>>=( Smt::PostExp const& y ) const {
+Smt::Exp Smt::Exp::operator>>=( Smt::Exp const& y ) const {
 	if( *this == false ) return true;
 	if( *this == true ) return y;
 	if( y == true ) return true;
@@ -208,7 +208,7 @@ Smt::PostExp Smt::PostExp::operator>>=( Smt::PostExp const& y ) const {
 	return Term<Fun>(IMP,_term,y._term);
 }
 
-Smt::PostExp Smt::PostExp::eq( PostExp const& y ) const {
+Smt::Exp Smt::Exp::eq( Exp const& y ) const {
 	if( _term.args().empty() ) {
 		if( auto xi = is_val() ) {
 			if( auto yi = y.is_val() ) {
@@ -231,7 +231,7 @@ Smt::PostExp Smt::PostExp::eq( PostExp const& y ) const {
 	return Term<Fun>(EQ,_term,y._term);
 }
 
-Smt::PostExp Smt::PostExp::ge( PostExp const& y ) const {
+Smt::Exp Smt::Exp::ge( Exp const& y ) const {
 	if( _term.args().empty() ) {
 		if( auto xi = is_val() ) {
 			if( auto yi = y.is_val() ) {
@@ -254,7 +254,7 @@ Smt::PostExp Smt::PostExp::ge( PostExp const& y ) const {
 	return Term<Fun>(GE,_term,y._term);
 }
 
-Smt::PostExp Smt::PostExp::le( PostExp const& y ) const {
+Smt::Exp Smt::Exp::le( Exp const& y ) const {
 	if( _term.args().empty() ) {
 		if( auto xi = is_val() ) {
 			if( auto yi = y.is_val() ) {
@@ -277,7 +277,7 @@ Smt::PostExp Smt::PostExp::le( PostExp const& y ) const {
 	return Term<Fun>(LE,_term,y._term);
 }
 
-Smt::PostExp Smt::PostExp::gt( PostExp const& y ) const {
+Smt::Exp Smt::Exp::gt( Exp const& y ) const {
 	if( _term.args().empty() ) {
 		if( auto xi = is_val() ) {
 			if( auto yi = y.is_val() ) {
@@ -300,7 +300,7 @@ Smt::PostExp Smt::PostExp::gt( PostExp const& y ) const {
 	return Term<Fun>(GT,_term,y._term);
 }
 
-Smt::PostExp Smt::PostExp::lt( PostExp const& y ) const {
+Smt::Exp Smt::Exp::lt( Exp const& y ) const {
 	if( _term.args().empty() ) {
 		if( auto xi = is_val() ) {
 			if( auto yi = y.is_val() ) {
@@ -323,7 +323,7 @@ Smt::PostExp Smt::PostExp::lt( PostExp const& y ) const {
 	return Term<Fun>(LT,_term,y._term);
 }
 
-Smt::PostExp Smt::ite( PostExp const& i, PostExp const& t, PostExp const& e ) {
+Smt::Exp Smt::ite( Exp const& i, Exp const& t, Exp const& e ) {
 	if( i == TRUE ) {
 		return t;
 	}
@@ -355,7 +355,7 @@ Smt::PostExp Smt::ite( PostExp const& i, PostExp const& t, PostExp const& e ) {
 	}
 	return Term<Fun>(ITE,i,t,e);
 }
-Opt<std::tuple<Smt::PostExp,Smt::PostExp,Smt::PostExp>> Smt::PostExp::is_ite() const & {
+Opt<std::tuple<Smt::Exp,Smt::Exp,Smt::Exp>> Smt::Exp::is_ite() const & {
 	if( is_app().contains(ITE) && this->_term.args().size() == 3 ) {
 		return {{this->_term.args()[0],this->_term.args()[1],this->_term.args()[2]}};
 	}
@@ -365,14 +365,14 @@ Opt<std::tuple<Smt::PostExp,Smt::PostExp,Smt::PostExp>> Smt::PostExp::is_ite() c
 Smt::PreExp operator+( Smt::PreExp const& x, Smt::PreExp const& y ) {
 	auto yapp = y.is_app();
 	auto yp = y.is_post();
-	if( auto xp = x._un.ref<Smt::PostExp>() ) {
+	if( auto xp = x._un.ref<Smt::Exp>() ) {
 		if( *xp == 0 ) {
 			return y;
 		}
 		if( yp ) {
 			return *xp + *yp;
 		}
-	} else if( auto xapp = x._un.ref<Ref<Smt::PreExp::App>>() ) {
+	} else if( auto xapp = x._un.ref<Shared<Smt::PreExp::App>>() ) {
 		if( (**xapp).fun == Smt::ADD ) {
 			auto args = (**xapp).args;
 			if( yapp && yapp->fun == Smt::ADD ) {
@@ -398,7 +398,7 @@ Smt::PreExp operator+( Smt::PreExp const& x, Smt::PreExp const& y ) {
 	return Smt::PreExp(Smt::ADD,std::move(args));
 }
 
-Smt::BaseSort Smt::BaseSort::of( Exp const& exp ) {
+Smt::BaseSort Smt::BaseSort::of( ::Exp const& exp ) {
 	if( exp == "Int" ) {
 		return Smt::INT;
 	}
@@ -421,7 +421,7 @@ Smt::Solver::Solver( unique_ptr<Proc>&& proc, Logic const& logic, bool use_let )
 	_proc->to << "(set-logic " << logic._str << ')' << endl;
 }
 
-Smt::Solver& Smt::Solver::ass( PostExp const& e ) & {
+Smt::Solver& Smt::Solver::assert_( Exp const& e ) & {
 	if( _status != UNSAT ) {
 		_proc->to << "(assert " << e << ')' << endl;
 		_status = UNKNOWN;
@@ -465,16 +465,16 @@ Smt::Solver& Smt::Solver::result() & {
 	throw Error{"#smt:invalid-response",*ans};
 }
 
-Smt::PostExp Smt::Solver::declare_const( string const& name, BaseSort const& sort ) & {
+Smt::Exp Smt::Solver::declare_const( string const& name, BaseSort const& sort ) & {
 	_proc->to << "(declare-const " << name << ' ' << sort._name << ')' << endl;
 	return Term<Fun>(Fun(in_place_type<string>,name));
 }
 
-Smt::PostExp Smt::Solver::define_fun(
+Smt::Exp Smt::Solver::define_fun(
 	std::string const& name,
 	std::initializer_list<std::pair<std::string,std::string>> const& params,
 	BaseSort const& sort,
-	PostExp const& body
+	Exp const& body
 ) & {
 	_proc->to << "(define-fun " << name << " (";
 	for( auto [var,psort] : params ) {
@@ -484,12 +484,12 @@ Smt::PostExp Smt::Solver::define_fun(
 	return Term<Fun>(Fun(in_place_type<string>,name));
 }
 
-Smt::PostExp Smt::Reader::read_post_exp() {
+Smt::Exp Smt::Reader::read_post_exp() {
 	if( auto sym = reads_sym() ) {
 		if( auto num = is_nat(*sym) ) {
-			return Smt::PostExp((long)*num);
+			return Smt::Exp((long)*num);
 		}
-		return Smt::PostExp(*sym);
+		return Smt::Exp(*sym);
 	}
 	if( opens() ) {
 		auto fun = reads_sym();
@@ -504,19 +504,19 @@ Smt::PostExp Smt::Reader::read_post_exp() {
 	}
 	throw Error("#smt:read");
 }
-Smt::PostExp Smt::Solver::get_value( PostExp const& e ) & {
+Smt::Exp Smt::Solver::get_value( Exp const& e ) & {
 	if( _status != SAT ) {
 		throw Error("#smt:get_value","\"status is not SAT\"");
 	}
 	return _get_value(e);
 }
-Smt::PostExp Smt::Solver::get_value( PreExp const& e ) & {
+Smt::Exp Smt::Solver::get_value( PreExp const& e ) & {
 	if( _status != SAT ) {
 		throw Error("#smt:get_value","\"status is not SAT\"");
 	}
 	return _get_value(e);
 }
-Smt::PostExp Smt::Solver::_get_value( PostExp const& e ) & {
+Smt::Exp Smt::Solver::_get_value( Exp const& e ) & {
 	if( e.is_app().contains(CONS) ) {
 		auto vargs = std::vector<Term<Fun>>();
 		for( auto const& arg : e._term.args() ) {
@@ -526,7 +526,7 @@ Smt::PostExp Smt::Solver::_get_value( PostExp const& e ) & {
 	}
 	return _get_value_base(e);
 }
-Smt::PostExp Smt::Solver::_get_value( PreExp const& e ) & {
+Smt::Exp Smt::Solver::_get_value( PreExp const& e ) & {
 	if( auto const& post = e.is_post() ) {
 		return _get_value(*post);
 	}
@@ -543,7 +543,7 @@ Smt::PostExp Smt::Solver::_get_value( PreExp const& e ) & {
 	}
 	throw Error("#smt:bad-get_value");
 }
-Smt::PostExp Smt::Solver::_get_value_base( PostExp const& e ) & {
+Smt::Exp Smt::Solver::_get_value_base( Exp const& e ) & {
 	_proc->to << "(get-value (" << e << "))" << endl;
 	_reader.open();
 	_reader.open();
@@ -551,7 +551,7 @@ Smt::PostExp Smt::Solver::_get_value_base( PostExp const& e ) & {
 	if( re != e ) {
 		cerr << re << endl; assert(false);
 	}
-	PostExp ret = _reader.read_post_exp();
+	Exp ret = _reader.read_post_exp();
 	_reader.close();
 	_reader.close();
 	return ret;
@@ -561,21 +561,21 @@ std::string Smt::Solver::_make_fresh() & {
 	return string("_") + to_string(_var_count++);
 }
 
-Smt::PostExp Smt::car( PostExp const& arg ) {
+Smt::Exp Smt::car( Exp const& arg ) {
 	if( arg.is_app().contains(CONS) ) {
 		auto& args = arg._term.args();
 		if( args.size() == 2 ) return args[0];
 	}
 	throw Error{"#car-on",arg.exp()};
 }
-Smt::PostExp Smt::cdr( PostExp const& arg ) {
+Smt::Exp Smt::cdr( Exp const& arg ) {
 	if( arg.is_app().contains(CONS) ) {
 		auto& args = arg._term.args();
 		if( args.size() == 2 ) return args[1];
 	}
 	throw Error{"#cdr-on",arg.exp()};
 }
-Smt::PostExp Smt::PostExp::operator!() const {
+Smt::Exp Smt::Exp::operator!() const {
 	if( *this == TRUE ) {
 		return FALSE;
 	}
@@ -588,7 +588,7 @@ Smt::PostExp Smt::PostExp::operator!() const {
 	}
 	return Term<Fun>(NOT,*this);
 }
-Smt::PostExp operator+( Smt::PostExp const& x, Smt::PostExp const& y ) {
+Smt::Exp operator+( Smt::Exp const& x, Smt::Exp const& y ) {
 	if( auto num = x.is_val() ) {
 		if( *num == 0 ) {
 			return y;
@@ -603,7 +603,7 @@ Smt::PostExp operator+( Smt::PostExp const& x, Smt::PostExp const& y ) {
 	}
 	return Term<Smt::Fun>(Smt::ADD,x,y);
 }
-Smt::PostExp& Smt::PostExp::mul_eq( Smt::PostExp const& y, bool linear ) & {
+Smt::Exp& Smt::Exp::mul_eq( Smt::Exp const& y, bool linear ) & {
 	if( auto num = is_val() ) {
 		if( *num == 0 ) {
 			return *this;
@@ -637,7 +637,7 @@ Smt::PostExp& Smt::PostExp::mul_eq( Smt::PostExp const& y, bool linear ) & {
 	return *this = Term<Fun>(MUL,*this,y);
 }
 
-Smt::PostExp Smt::Solver::expand( PreExp const& p, bool temp ) {
+Smt::Exp Smt::Solver::expand( PreExp const& p, bool temp ) {
 	if( auto post = p.is_post() ) {
 		return *post;
 	}
@@ -645,7 +645,7 @@ Smt::PostExp Smt::Solver::expand( PreExp const& p, bool temp ) {
 		auto const& [fun,args] = *o;
 		auto eargs = vector<Term<Fun>>();
 		if( fun == AND ) {
-			PostExp ret = true;
+			Exp ret = true;
 			for( auto const& arg : args ) {
 				ret = ret && expand(arg,temp);
 				if( ret == false ) break;
@@ -653,7 +653,7 @@ Smt::PostExp Smt::Solver::expand( PreExp const& p, bool temp ) {
 			return ret;
 		}
 		if( fun == OR ) {
-			PostExp ret = false;
+			Exp ret = false;
 			for( auto const& arg : args ) {
 				ret = ret || expand(arg,temp);
 				if( ret == true ) break;
@@ -766,11 +766,11 @@ Smt::PostExp Smt::Solver::expand( PreExp const& p, bool temp ) {
 	}
 	if( auto o = p.is_forall() ) {
 		auto const& [var,body] = *o;
-		return ForAll(var) >>= expand(body,false);
+		return ForAll(var) ^= expand(body,false);
 	}
 	assert(false);
 };
-Smt::PostExp Smt::Solver::let( Sort const& sort, PostExp const& val ) & {
+Smt::Exp Smt::Solver::let( Sort const& sort, Exp const& val ) & {
 	if( !_use_let || val.is_val() ) {
 		return val;
 	}
@@ -804,7 +804,7 @@ Smt::PostExp Smt::Solver::let( Sort const& sort, PostExp const& val ) & {
 	assert(false);
 };
 
-Smt::Logic Smt::Logic::of( Exp const& x ) {
+Smt::Logic Smt::Logic::of( ::Exp const& x ) {
 	if( auto c = x.is_unapplied() ) {
 		if( *c == "QF_LIA" ) return QF_LIA;
 		if( *c == "QF_LRA" ) return QF_LRA;
@@ -817,7 +817,7 @@ Smt::Logic Smt::Logic::of( Exp const& x ) {
 	}
 	throw Error("#unknown-logic",x);
 }
-Smt::Sort Smt::Sort::of( Exp const& x ) {
+Smt::Sort Smt::Sort::of( ::Exp const& x ) {
 	auto const& f = x.fun();
 	auto const& n = x.args().size();
 	if( n == 0 ) {
@@ -835,44 +835,44 @@ Smt::Sort Smt::Sort::of( Exp const& x ) {
 	throw Error("#malformed-sort",x);
 }
 
-Smt::Solver Smt::Solver::of( Exp const& x ) {
+Smt::Solver Smt::Solver::of( ::Exp const& x ) {
 	auto proc = x.proc();
 	Opt<OStream> tee;
 	Opt<bool> let;
-	Exp::KeyValProc proc_tee_key = [&]( auto key, auto val ){
+	::Exp::KeyValProc proc_tee_key = [&]( auto key, auto val ){
 		if( key == "tee" ) {
 			tee.emplace(OStream::of(val));
 			return true;
 		}
 		return false;
 	};
-	Exp::KeyValProc proc_let_key = Exp::OnKey("let") / [&]( auto const& val ){
+	::Exp::KeyValProc proc_let_key = ::Exp::OnKey("let") / [&]( auto const& val ){
 		if( let ) throw Error("#duplicate","let");
 		let = {val.as_bool()};
 	};
 	if( x.fun() == "z3" ) {
 		auto logic = Logic::of(proc.get_arg());
 		proc, proc_tee_key || proc_let_key;
-		return Z3(logic,std::move(tee),let.value_or(true));
+		return z3(logic,std::move(tee),let.value_or(true));
 	}
 	if( x.fun() == "cvc5" ) {
 		auto logic = Logic::of(proc.get_arg());
 		proc, proc_tee_key || proc_let_key;
-		return CVC5(logic,std::move(tee),let.value_or(true));
+		return cvc5(logic,std::move(tee),let.value_or(true));
 	}
 	throw Error("#malformed-smt-solver",x);
 }
 
 int Smt::test() try {
 	cout << "this is Smt::test()." << endl;
-	cout << 1 + PostExp("x") << endl;
-	cout << !!(PostExp(0) + [](auto&){ return PostExp("x"); }) << endl;
-	cout << ite(PostExp("p"), 3 * PostExp("x") * PostExp("y"), PostExp(0)) << endl;
-	cout << (!PostExp("x").ge("y") && PostExp("y").ge(3)) << endl;
+	cout << 1 + Exp("x") << endl;
+	cout << !!(Exp(0) + [](auto&){ return Exp("x"); }) << endl;
+	cout << ite(Exp("p"), 3 * Exp("x") * Exp("y"), Exp(0)) << endl;
+	cout << (!Exp("x").ge("y") && Exp("y").ge(3)) << endl;
 	auto z3 = Smt::Solver::of({"z3","QF_LIA",":tee","cout"});
 	auto x = z3.declare_const("x","Int");
 	auto y = z3.define_fun("y",{},Smt::INT,5);
-	z3.ass( x.gt(y+4) );
+	z3.assert_(x.gt(y+4));
 	bool sat = z3.check_sat().result().is_sat();
 	assert(sat);
 	auto xv = z3.get_value(x);
@@ -881,23 +881,23 @@ int Smt::test() try {
 	cout << y << " := " << yv << endl;
 	assert( xv.as_val() > yv.as_val() + 4);
 
-	cout << z3.expand( FALSE && [](auto&){ return PostExp("BUG"); } ) << endl;
+	cout << z3.expand( FALSE && [](auto&){ return Exp("BUG"); } ) << endl;
 
-	cout << z3.expand( TRUE || [](auto&){ return PostExp("BUG"); } ) << endl;
+	cout << z3.expand( TRUE || [](auto&){ return Exp("BUG"); } ) << endl;
 
-	cout << z3.expand( If( TRUE ) ^ [](auto&){ return PostExp("ok"); } ^ [](auto&){ return PostExp("BUG"); } ) << endl;
+	cout << z3.expand( If( TRUE ) ^ [](auto&){ return Exp("ok"); } ^ [](auto&){ return Exp("BUG"); } ) << endl;
 
-	cout << z3.expand( If( FALSE ) ^ [](auto&){ return PostExp("BUG"); } ^ [](auto&){ return PostExp("ok"); } ) << endl;
+	cout << z3.expand( If( FALSE ) ^ [](auto&){ return Exp("BUG"); } ^ [](auto&){ return Exp("ok"); } ) << endl;
 
-	cout << z3.expand( If( PostExp("cond") ) ^ [](auto&){ return PostExp("then"); } ^ [](auto&){ return PostExp("else"); } ) << endl;
+	cout << z3.expand( If( Exp("cond") ) ^ [](auto&){ return Exp("then"); } ^ [](auto&){ return Exp("else"); } ) << endl;
 
-	z3.ass(
-		Let(INT, x + y) ^ []( PostExp const& x5 ){ return (x5 + x5).ge(20); }
+	z3.assert_(
+		Let(INT, x + y) ^ []( Exp const& x5 ){ return (x5 + x5).ge(20); }
 	);
 	sat = z3.check_sat().result().is_sat();
 	assert(sat);
 
-	auto car_xy = car((x,PostExp("y")));
+	auto car_xy = car((x,Exp("y")));
 	cout << car_xy << endl;
 	cout << z3.expand(car_xy) << endl;
 
@@ -908,7 +908,7 @@ int Smt::test() try {
 	auto xy = PreExp(x) * ite(y,0,1);
 	cout << xy << "  -->  " << z3.expand(xy) << endl;
 
-	cout << (ForAll("x",INT) >>= (PostExp(Local("x")).ge(0) || PostExp(0).ge(Local("x")))) << endl;
+	cout << (ForAll("x",INT) ^= Exp(Local("x")).ge(0) || Exp(0).ge(Local("x"))) << endl;
 
 	cout << "--- Smt::test done ---" << endl;
 	return 0;

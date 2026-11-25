@@ -11,25 +11,32 @@ else
 	export nproc=$(nproc)
 fi
 
+if [ $1 == '-p' ]; then
+	shift
+	export jobpath=$(realpath $1)
+	shift
+	mkdir $jobpath
+	mkdir $jobpath/results
+	mkdir $jobpath/proofs
+	export csv=$jobpath/results/result.csv
+	export proofdir=$jobpath/proofs
+else
+	export csv=result.csv
+	export proofdir=
+fi
+
 benchmark=$1
 shift
-export jobpath=$(realpath $1)
-shift
+
 export config=$1
 shift
 
 export TIMEOUT=60
-export csv=$jobpath/results/result.csv
-export proofdir=$jobpath/proofs
 
 if [[ -z $config ]]
 then export participant=$solver
 else export participant=${solver}_$config
 fi
-
-mkdir $jobpath
-mkdir $jobpath/results
-mkdir $jobpath/proofs
 
 echo benchmark,solver,configuration,status,result,wallclock time > $csv
 
@@ -37,7 +44,11 @@ echo benchmark,solver,configuration,status,result,wallclock time > $csv
 	shopt -s globstar
 	printf '%q\n' **/*.ari | xargs -P $nproc -L 1 -I {} bash -c '
 		start=$EPOCHREALTIME
-		result=$(timeout $TIMEOUT $binpath/$solver "$@" 2> $proofdir/${1////_}_$participant.txt)
+		if [ -z $proofdir ]
+		then proof=/dev/null
+		else proof=$proofdir/${1////_}_$participant.txt
+		fi
+		result=$(timeout $TIMEOUT $binpath/$solver "$@" 2> $proof)
 		if [ $? -eq 124 ]
 		then status=timeout
 		else status=complete

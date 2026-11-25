@@ -8,8 +8,8 @@ bool order_some_rule(
 	std::function<void(std::vector<ruleId>&&)> f
 ) {
 	auto& solver = order.solver();
-	vector<pair<ruleId,Smt::PostExp>> gts;
-	Smt::PostExp all_ge = true;
+	vector<pair<ruleId,Smt::Exp>> gts;
+	Smt::Exp all_ge = true;
 	for( auto const& [i,rule] : rules ) {
 		if( order.log() & RULE ) {
 			cerr << "; " << rule << endl;
@@ -19,7 +19,7 @@ bool order_some_rule(
 		gts.emplace_back(i,gt);
 	}
 	solver.push();
-	solver.ass( order.mono() && all_ge && Smt::PostExp::disj(gts,[]( auto const& gt ){ return gt.second; }) );
+	solver.assert_( order.mono() && all_ge && Smt::Exp::disj(gts,[]( auto const& gt ){ return gt.second; }) );
 	solver.check_sat();
 	if( solver.result().is_sat() ) {
 		std::vector<ruleId> ret;
@@ -36,9 +36,9 @@ bool order_some_rule(
 	return false;
 }
 
-static std::pair<Set<ruleId>,Smt::PostExp> _contain_usables( UsableRuleOrder& order, Problem const& p ){
+static std::pair<Set<ruleId>,Smt::Exp> _contain_usables( UsableRuleOrder& order, Problem const& p ){
 	Set<ruleId> usables;// collect potential usable rules
-	Smt::PostExp ret = true;
+	Smt::Exp ret = true;
 	for( auto const& [i,js] : p.components.front().graph ) {
 		if( auto const& us = p.dp_use_map.gets(i) ) {
 			for( auto const& u : **us ) {
@@ -64,8 +64,8 @@ bool order_some_dp(
 	auto& solver = order.solver();
 	auto& component = p.components.front();
 	auto [usables,contain_usables] = _contain_usables(order,p);
-	Smt::PostExp orient_some_dp = false, contain_dps = true;
-	std::vector<std::pair<ruleId,Smt::PostExp>> encs;
+	Smt::Exp orient_some_dp = false, contain_dps = true;
+	std::vector<std::pair<ruleId,Smt::Exp>> encs;
 	for( auto const& [i,js] : component.graph ) {
 		auto const& [l,r,w] = *ASSERTED(p.rules.gets(i));
 		auto const& [ge,str] = order.rule_order(i,l,r);
@@ -73,7 +73,7 @@ bool order_some_dp(
 		orient_some_dp = orient_some_dp || str;
 		encs.emplace_back(i,str);
 	}
-	bool ret = solver.push().ass( contain_usables && contain_dps && orient_some_dp ).check_sat().result().is_sat();
+	bool ret = solver.push().assert_( contain_usables && contain_dps && orient_some_dp ).check_sat().result().is_sat();
 	if( ret ) {
 		std::vector<ruleId> dp_results;
 		for( auto& [i,str] : encs ) {
@@ -100,12 +100,12 @@ bool unorder_some_edge(
 ) {
 	auto& solver = order.solver();
 	auto& component = p.components.front();
-	Smt::PostExp separate_some_edge = false;
+	Smt::Exp separate_some_edge = false;
 	auto [usables,contain_usables] = _contain_usables(order,p);
-	Smt::PostExp mark_usables = true;
+	Smt::Exp mark_usables = true;
 	struct OrientInfo {
 		ruleId i;
-		std::vector<std::pair<ruleId,Smt::PostExp>> edges;
+		std::vector<std::pair<ruleId,Smt::Exp>> edges;
 	};
 	std::vector<OrientInfo> encs;
 
@@ -122,7 +122,7 @@ bool unorder_some_edge(
 			edges.emplace_back(j,sep);
 		}
 	}
-	bool ret = solver.push().ass( contain_usables && mark_usables && separate_some_edge ).check_sat().result().is_sat();
+	bool ret = solver.push().assert_( contain_usables && mark_usables && separate_some_edge ).check_sat().result().is_sat();
 	if( ret ) {
 		std::vector<std::pair<ruleId,std::vector<ruleId>>> dp_results;
 		for( auto& [i,edge_encs] : encs ) {
@@ -155,12 +155,12 @@ bool bound_by_edge(
 ) {
 	auto& solver = order.solver();
 	auto& component = problem.components.front();
-	Smt::PostExp rm_some_edge = false;
+	Smt::Exp rm_some_edge = false;
 	auto [usables,contain_usables] = _contain_usables(order,problem);
-	Smt::PostExp contain_dps = true;
+	Smt::Exp contain_dps = true;
 	struct OrientInfo {
 		ruleId i;
-		std::vector<std::pair<ruleId,Smt::PostExp>> edges;
+		std::vector<std::pair<ruleId,Smt::Exp>> edges;
 	};
 	std::vector<OrientInfo> encs;
 
@@ -169,7 +169,7 @@ bool bound_by_edge(
 		auto const& [ge,str] = order.rule_order(i,l,r);
 		contain_dps = contain_dps && ge && order.term_used(r);// rhs of DP should be marked used
 		auto& edges = encs.emplace_back(i).edges;
-		Smt::PostExp node_cond = false;
+		Smt::Exp node_cond = false;
 		for( auto const& j : js ) {
 			auto const& [s,t,v] = *ASSERTED(problem.rules.gets(j));
 			auto sep = order.orient_by_edge(i,j,problem);
@@ -179,7 +179,7 @@ bool bound_by_edge(
 		}
 		rm_some_edge = rm_some_edge || node_cond;
 	}
-	bool ret = solver.push().ass(contain_usables).ass(contain_dps).ass(rm_some_edge).check_sat().result().is_sat();
+	bool ret = solver.push().assert_(contain_usables).assert_(contain_dps).assert_(rm_some_edge).check_sat().result().is_sat();
 	if( ret ) {
 		std::vector<std::pair<ruleId,std::vector<ruleId>>> dp_results;
 		for( auto& [i,edge_encs] : encs ) {

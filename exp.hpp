@@ -28,7 +28,7 @@ class Term {
 	 * @brief Application. The pair of the function and the vector of arguments.
 	 */
 	using App = std::pair<Fun,std::vector<Term>>;
-	Ref<App> _ref;
+	Shared<App> _ref;
 public:
 	/** @brief copy constructor */
 	Term( Term const& other ) = default;
@@ -36,17 +36,17 @@ public:
 	Term( Term && other ) : _ref(std::move(other._ref)) {}
 	template<typename S> requires std::is_constructible_v<F,S>
 	Term( std::in_place_t const&, S&& fun, std::vector<Term>&& args ) :
-		_ref(Ref<App>::make(std::forward<S>(fun),std::move(args))) {}
+		_ref(Shared<App>::make(std::forward<S>(fun),std::move(args))) {}
 	template<typename S> requires std::is_constructible_v<F,S>
 	Term( std::in_place_t const&, S&& fun, std::vector<Term>const& args ) :
-		_ref(Ref<App>::make(std::forward<S>(fun),args)) {}
+		_ref(Shared<App>::make(std::forward<S>(fun),args)) {}
 	/** @brief Application */
 	template<typename S, typename... Args> requires (
 		std::is_constructible_v<F,S> &&
 		(std::is_constructible_v<Term,Args> && ...)
 	)
 	Term( S const& fun, Args&&... args ) :
-		_ref(Ref<App>::make(fun,std::vector<Term>{Term(std::forward<Args>(args))...})) {}
+		_ref(Shared<App>::make(fun,std::vector<Term>{Term(std::forward<Args>(args))...})) {}
 	/**
 	 * @brief accesses the function
 	 */
@@ -104,8 +104,8 @@ public:
 	template<typename Fn>
 	Term<std::invoke_result_t<Fn, F const&>> map( Fn&& f ) const {
 		Term<std::invoke_result_t<Fn, F const&>> ret = f(fun());
-		for( auto& arg : _ref->second ) {
-			ret._ref->second.push_back(arg.map(f));
+		for( auto& arg : args() ) {
+			ret._ref->second.emplace_back(arg.map(f));
 		}
 		return ret;
 	}
@@ -472,13 +472,12 @@ Term<F> const& Term<F>::at( Pos const& pos ) const& {
 
 template<typename F>
 std::ostream& operator<<( std::ostream& os, Term<F> const& e ) {
-	auto const& fun = e.fun();
-	auto const& args = e.args();
+	auto const& [fun,args] = *e;
 	if( args.empty() ) {
 		return os << fun;
 	}
 	os << '(' << fun;
-	for( auto arg : args ) {
+	for( auto const& arg : args ) {
 		os << ' ' << arg;
 	}
 	return os << ')';

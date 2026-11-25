@@ -54,9 +54,9 @@ struct Poly {
 			for( auto const& [var,range] : *this ) {
 				ret = Smt::ForAll(var,sort) >>= [&]{
 					switch(range){
-						case POS: return Smt::PostExp(Smt::Local(var)).ge(0);
-						case NEG: return Smt::PostExp(Smt::Local(var)).le(0);
-						default: return Smt::PostExp(true);
+						case POS: return Smt::Exp(Smt::Local(var)).ge(0);
+						case NEG: return Smt::Exp(Smt::Local(var)).le(0);
+						default: return Smt::Exp(true);
 					}
 				}() >>= ret;
 			}
@@ -125,8 +125,8 @@ public:
 	bool is_const() const {
 		return _vars.empty();
 	}
-	Smt::PostExp bounded_below() const;
-	Smt::PostExp bounded_above() const;
+	Smt::Exp bounded_below() const;
+	Smt::Exp bounded_above() const;
 	friend Poly operator+( Poly const& p1, Poly const& p2 );
 	friend Poly& operator+=( Poly& p1, Poly const& p2 );
 	Poly monom_mult( Smt::PreExp const& c, VarProd const& vs ) const;
@@ -134,13 +134,13 @@ public:
 	friend Poly& operator*=( Poly& p1, Poly const& p2 ) {
 		return p1 = p1 * p2;
 	}
-	Smt::PostExp ge( Poly const& p2 ) const;
-	Smt::PostExp gt( Poly const& p2 ) const;
+	Smt::Exp ge( Poly const& p2 ) const;
+	Smt::Exp gt( Poly const& p2 ) const;
 	/** Establishes x > y, assuming x >= y and s >= t.
 	 * Meaningful only if y and t are constant, otherwise false.
 	 */
-	Smt::PostExp gt_cond( Poly const& y, Poly const& s, Poly const& t ) const;
-	Smt::PostExp separate( Poly const& p2 ) const;
+	Smt::Exp gt_cond( Poly const& y, Poly const& s, Poly const& t ) const;
+	Smt::Exp separate( Poly const& p2 ) const;
 	Smt::Compare order( Poly const& p2, Smt::Solver& solver ) const;
 	Smt::Compare co_order( Poly const& y, Smt::Solver& solver ) const {
 		return order(y,solver);
@@ -177,9 +177,9 @@ public:
 	friend MPoly operator+( MPoly const& x, MPoly const& y );
 	friend MPoly operator*( MPoly const& x, MPoly const& y );
 	friend MPoly& max_eq( MPoly& x, MPoly const& y );
-	Smt::PostExp ge( MPoly const& x ) const;
-	Smt::PostExp gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) const;
-	Smt::PostExp separate( MPoly const& y ) const;
+	Smt::Exp ge( MPoly const& x ) const;
+	Smt::Exp gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) const;
+	Smt::Exp separate( MPoly const& y ) const;
 	Smt::Compare order( MPoly const& y, Smt::Solver& solver ) const;
 	Smt::Compare co_order( MPoly const& y, Smt::Solver& solver ) const {
 		return order(y,solver);

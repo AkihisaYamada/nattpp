@@ -313,12 +313,13 @@ bool Problem::decomp_sccs() & {
 		components.push_front(std::move(component));
 		return false;
 	}
-	for( uint32_t i = 0; i < sccs.size(); i++ ) {
+	for( uint32_t i = sccs.size(); i > 0; ) {// push_front from the last
+		i--;
 		if( auto triv = sccs[i].ref<ruleId>() ) {// trivial SCC
 			component.graph.erase(*triv);
 			erase_rule(*triv);
 		} else if( auto const& nodes = sccs[i].ref<Set<ruleId>>() ) {// nontrivial SCCs
-			auto& back = components.emplace_back();
+			auto& back = components.emplace_front();
 			for( auto const& dpind : *nodes ) {
 				auto& nexts = back.graph.emplace(dpind,Set<ruleId>{}).first;
 				dg.iter_nexts(dpind,[&]( ruleId next ){// copy edges inside SCC

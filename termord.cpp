@@ -481,6 +481,10 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<Poly>>("mono-sum",Poly::POS_ALGEBRA,Template::MONO_SUM,std::move(smt),true,log);
+	} else if( f == "mono-poly2" ) {
+		proc, log_key(log);
+		set_log();
+		return std::make_unique<DerivedTermOrder<Poly>>("mono-poly2",Poly::POS_ALGEBRA,Template::MONO_POLY2,std::move(smt),true,log);
 	} else if( f == "sum" ) {
 		proc, log_key(log);
 		set_log();

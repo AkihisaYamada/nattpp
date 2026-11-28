@@ -17,7 +17,7 @@ Printable print_map( auto const& map ){
 
 void graph_test() {
 	cerr << "=== Graph ===" << endl;
-	auto g = Graph<std::string>({
+	auto map = Map<std::string,Set<std::string>>{
 		{"n0",{"n1"}},
 		{"n1",{"n2"}},
 		{"n2",{"n0","n3"}},
@@ -27,7 +27,8 @@ void graph_test() {
 		{"n6",{"n7"}},
 		{"n7",{"n6"}},
 		{"n8",{"n7"}}
-	});
+	};
+	auto g = Graph<std::string>(map);
 	cout << g << endl;
 	cout << print_sccs(g.sccs());
 	cout << "trancl: " << Graph(g.trancl()) << endl;
@@ -40,4 +41,17 @@ void graph_test() {
 	cout << g2 << endl;
 	cout << print_sccs(g2.sccs());
 	cout << "trancl: " << Graph(g2.trancl()) << endl;
+	auto g3 = Graph<std::string>({
+		{"n0",{"n1"}},
+		{"n1",{"n2"}},
+		{"n2",{"n0","n3"}},
+		{"n3",{"n4"}}
+	});
+	auto g4 = Graph<std::string>({
+		{"n0",{"n1"}},
+		{"n1",{"n2"}},
+		{"n2",{"n0","n3"}},
+		{"n3",{"n4"}}
+	}).trancl();
+	cout << Graph(g4) << endl;
 }

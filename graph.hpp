@@ -36,7 +36,7 @@ public:
 	virtual SccInfo const& scc_info() const&;
 	Map<N,Shared<Set<N>>> const& trancl() const&;
 	Map<N,Shared<Set<N>>> trancl() && {
-		return trancl();
+		return std::move(trancl());
 	}
 	std::vector<Sum<Set<N>,N>> const& sccs() const& {
 		return scc_info().sccs;
@@ -134,6 +134,8 @@ struct GraphInterface<N>::Acyclic : GraphInterface<N> {
 	Graph<N>::Acyclic acyc_trancl() const;
 };
 
+/** Acyclic graph, where node order must be reverse topological order.
+ */
 template<typename N>
 struct Graph<N>::Acyclic final : GraphInterface<N>::Acyclic {
 private:
@@ -190,12 +192,12 @@ Map<N,Shared<Set<N>>> const& GraphInterface<N>::trancl() const& {
 }
 
 template<typename N>
-struct _FunMutableGraph final : GraphInterface<N> {
+struct _FunGraph final : GraphInterface<N> {
 private:
 	std::function<void(std::function<void(N)> const&)> _node_iter;
 	std::function<Set<N>const&(N)> _nexts;
 public:
-	_FunMutableGraph(
+	_FunGraph(
 		std::function<void(std::function<void(N)> const&)>&& node_iter,
 		std::function<Set<N>const&(N)>&& nexts
 	) : _node_iter(std::move(node_iter)), _nexts(std::move(nexts)) {}
@@ -207,16 +209,18 @@ public:
 	}
 };
 template<typename N>
-Graph<N>::Graph( std::function<void(std::function<void(N)> const&)>&& node_iter, std::function<Set<N>const&(N)>&& nexts ) :
-	_ptr(Shared<_FunMutableGraph<N>>(std::move(node_iter),std::move(nexts))) {}
+Graph<N>::Graph(
+	std::function<void(std::function<void(N)> const&)>&& node_iter,
+	std::function<Set<N>const&(N)>&& nexts
+) : _ptr(Shared<_FunGraph<N>>(std::move(node_iter),std::move(nexts))) {}
 
 template<typename N>
-struct _ConstMapMutableGraph final : GraphInterface<N> {
+struct _MapRefGraph final : GraphInterface<N> {
 	using Body = Map<N,Set<N>>;
 private:
 	Body const& _body;
 public:
-	_ConstMapMutableGraph( Body const& org ) : _body(org) {}
+	_MapRefGraph( Body const& org ) : _body(org) {}
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
 		for( auto const& [node,nexts] : _body ) f(node);
 	}
@@ -228,15 +232,15 @@ public:
 };
 template<typename N>
 Graph<N>::Graph( Map<N,Set<N>>const& map ) :
-	_ptr( Shared<_ConstMapMutableGraph<N>>::make(map) ) {}
+	_ptr( Shared<_MapRefGraph<N>>::make(map) ) {}
 
 template<typename N>
-struct _ConstRefMapMutableGraph final : GraphInterface<N> {
+struct _SharedMapRefGraph final : GraphInterface<N> {
 	using Body = Map<N,Shared<Set<N>>>;
 private:
 	Body const& _body;
 public:
-	_ConstRefMapMutableGraph( Map<N,Shared<Set<N>>>const& org ) : _body(org) {}
+	_SharedMapRefGraph( Map<N,Shared<Set<N>>>const& org ) : _body(org) {}
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
 		for( auto const& [node,nexts] : _body ) f(node);
 	}
@@ -248,15 +252,15 @@ public:
 };
 template<typename N>
 Graph<N>::Graph( Map<N,Shared<Set<N>>>const& map ) :
-	_ptr( Shared<_ConstRefMapMutableGraph<N>>::make(map) ) {}
+	_ptr( Shared<_SharedMapRefGraph<N>>::make(map) ) {}
 
 template<typename N>
-struct _RefMapGraph final : GraphInterface<N> {
+struct _SharedMapGraph final : GraphInterface<N> {
 	using Body = Map<N,Shared<Set<N>>>;
 private:
 	Body _body;
 public:
-	_RefMapGraph( Map<N,Shared<Set<N>>>&& org ) : _body(std::move(org)) {}
+	_SharedMapGraph( Map<N,Shared<Set<N>>>&& org ) : _body(std::move(org)) {}
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
 		for( auto const& [node,nexts] : _body ) f(node);
 	}
@@ -268,15 +272,15 @@ public:
 };
 template<typename N>
 Graph<N>::Graph( Map<N,Shared<Set<N>>>&& map ) :
-	_ptr( Shared<_RefMapGraph<N>>::make(std::move(map)) ) {}
+	_ptr( Shared<_SharedMapGraph<N>>::make(std::move(map)) ) {}
 
 template<typename N>
-struct _AcyclicMapConstRefMutableGraph final : GraphInterface<N>::Acyclic {
-	using Body = OrdMap<N,Set<N>>;
+struct _AcyclicMapRefGraph final : GraphInterface<N>::Acyclic {
+	using Body = Map<N,Set<N>>;
 private:
 	Body const& _body;
 public:
-	_AcyclicMapConstRefMutableGraph( Body const& org ) : _body(org) {}
+	_AcyclicMapRefGraph( Body const& org ) : _body(org) {}
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
 		for( auto const& [node,nexts] : _body ) f(node);
 	}
@@ -288,15 +292,15 @@ public:
 };
 template<typename N>
 Graph<N>::Acyclic::Acyclic( OrdMap<N,Set<N>>const& map ) :
-	_ptr( std::make_unique<_AcyclicMapConstRefMutableGraph<N>>(map) ) {}
+	_ptr( std::make_unique<_AcyclicMapRefGraph<N>>(map) ) {}
 
 template<typename N>
-struct _AcyclicMapMutableGraph final : GraphInterface<N>::Acyclic {
+struct _AcyclicMapGraph final : GraphInterface<N>::Acyclic {
 	using Body = OrdMap<N,Set<N>>;
 private:
 	Body _body;
 public:
-	_AcyclicMapMutableGraph( Body&& map ) : _body(std::move(map)) {}
+	_AcyclicMapGraph( Body&& map ) : _body(std::move(map)) {}
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
 		for( auto const& [node,nexts] : _body ) f(node);
 	}
@@ -308,15 +312,15 @@ public:
 };
 template<typename N>
 Graph<N>::Acyclic::Acyclic( OrdMap<N,Set<N>>&& map ) :
-	_ptr( std::make_unique<_AcyclicMapMutableGraph<N>>(std::move(map)) ) {}
+	_ptr( std::make_unique<_AcyclicMapGraph<N>>(std::move(map)) ) {}
 
 template<typename N>
-struct _AcyclicVecConstRefMutableGraph final : GraphInterface<N>::Acyclic {
+struct _VecRefAcyclicGraph final : GraphInterface<N>::Acyclic {
 	using Body = std::vector<Set<N>>;
 private:
 	Body const& _body;
 public:
-	_AcyclicVecConstRefMutableGraph( Body const& org ) : _body(org) {}
+	_VecRefAcyclicGraph( Body const& org ) : _body(org) {}
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
 		for( auto node = 0; node < _body.size(); node++ ) f(node);
 	}
@@ -328,15 +332,15 @@ public:
 };
 template<typename N>
 Graph<N>::Acyclic::Acyclic( std::vector<Set<N>>const& map ) :
-	_ptr( std::make_unique<_AcyclicVecConstRefMutableGraph<N>>(map) ) {}
+	_ptr( std::make_unique<_VecRefAcyclicGraph<N>>(map) ) {}
 
 template<typename N>
-struct _AcyclicVecMutableGraph final : GraphInterface<N>::Acyclic {
+struct _VecAcyclicGraph final : GraphInterface<N>::Acyclic {
 	using Body = std::vector<Set<N>>;
 private:
-	Body _body;
+	Body const _body;
 public:
-	_AcyclicVecMutableGraph( Body&& org ) : _body(std::move(org)) {}
+	_VecAcyclicGraph( Body&& org ) : _body(std::move(org)) {}
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
 		for( auto node = 0; node < _body.size(); node++ ) f(node);
 	}
@@ -349,7 +353,7 @@ public:
 
 template<typename N>
 Graph<N>::Acyclic::Acyclic( std::vector<Set<N>>&& map ) :
-	_ptr( std::make_unique<_AcyclicVecMutableGraph<N>>(std::move(map)) ) {}
+	_ptr( std::make_unique<_VecAcyclicGraph<N>>(std::move(map)) ) {}
 
 template<typename N>
 struct _MapMutableGraph final : MutableGraphInterface<N> {
@@ -427,49 +431,48 @@ struct GraphInterface<N>::_SccMaker {
 	unsigned depth = std::numeric_limits<unsigned>::max();
 
 	unsigned visit( N const& u ) {
-		auto const [state,fl] = scc_inds.emplace(u,depth);
-		if( !fl ) {// already visited
-			return state;
-		}
-		bool root = true, triv = true;
-		// remember how many nodes/SCCs were stacked
-		auto prev_nodes = node_stack.size(), prev_sccs = scc_stack.size();
-		depth--;
-		g.iter_nexts( u, [&]( auto const& v ){// iterate over next nodes v of u
-			auto vstate = visit(v);
-			if( vstate < depth ) {// v's SCC is known
-				scc_stack.push(vstate);// v's SCC is adjacent
-			} else if( state < vstate ) {// v goes further back
-				state = vstate;// u can go back as far as v can
-				root = false;
-			} else if( state == vstate ) {// detected a loop
-				triv = false;
-			}
-		} );
-		if( root ) {
-			// u was the entry point of the (possibly trivial) SCC
-			state = sccs.size();// register this SCC index
-			if( triv ) {
-				sccs.emplace_back(u);// trivial SCC
-			} else {
-				Set<N> scc = {u};// collect nodes from stack
-				while( prev_nodes < node_stack.size() ) {
-					auto v = node_stack.pop();
-					scc.emplace(v);
-					scc_inds[v] = state;// mark the SCC index for v
+		auto [ustate,fresh] = scc_inds.emplace(u,depth);
+		if( fresh ) {// not yet visited
+			bool root = true, triv = true;
+			// remember how many nodes/SCCs were stacked
+			auto prev_nodes = node_stack.size(), prev_sccs = scc_stack.size();
+			depth--;
+			g.iter_nexts( u, [&]( auto const& v ){// iterate over next nodes v of u
+				auto vstate = visit(v);
+				if( ustate < vstate ) {// v goes further back
+					ustate = vstate;// u can go back as far as v can
+					root = false;
+				} else if( ustate == vstate ) {// detected a loop
+					triv = false;
+				} else if( vstate < depth ) {// v's SCC is known
+					scc_stack.push(vstate);// v's SCC is adjacent
 				}
-				sccs.emplace_back(std::move(scc));
+			} );
+			if( root ) {
+				// u was the entry point of the (possibly trivial) SCC
+				ustate = sccs.size();// register this SCC index
+				if( triv ) {
+					sccs.emplace_back(u);// trivial SCC
+				} else {
+					Set<N> scc = {u};// collect nodes from stack
+					while( prev_nodes < node_stack.size() ) {
+						auto v = node_stack.pop();
+						scc.emplace(v);
+						scc_inds[v] = ustate;// mark the SCC index for v
+					}
+					sccs.emplace_back(std::move(scc));
+				}
+				auto& scc_node = scc_dag.emplace_back();// build a node in SCC DAG
+				while( prev_sccs < scc_stack.size() ) {// connect SCC indices on stack
+					scc_node.emplace(scc_stack.pop());
+				}
+			} else {// u belong to a bigger SCC
+				node_stack.push(u);
 			}
-			auto& scc_node = scc_dag.emplace_back();// build a node in SCC DAG
-			while( prev_sccs < scc_stack.size() ) {// connect SCC indices on stack
-				scc_node.emplace(scc_stack.pop());
-			}
-		} else {// u belong to a bigger SCC
-			node_stack.push(u);
 		}
-		return state;
+		return ustate;
 	}
-	_SccMaker( GraphInterface const& g ) : depth(-1), g(g),
+	_SccMaker( GraphInterface const& g ) : g(g),
 		sccs(g._scc_info_opt->sccs),
 		scc_inds(g._scc_info_opt->scc_inds),
 		scc_dag(g._scc_info_opt->scc_dag) {
@@ -490,8 +493,8 @@ template<typename N>
 Graph<N>::Acyclic GraphInterface<N>::Acyclic::acyc_trancl() const {
 	OrdMap<N,Set<N>> map;
 	iter_nodes([&]( auto const& src ){
-		auto [nexts,fl] = map.emplace(src,Set<N>());
-		assert(fl);
+		auto [nexts,fresh] = map.emplace(src,Set<N>());
+		assert(fresh);
 		iter_nexts(src,[&]( auto const& tgt ){
 			for( auto const& next : *ASSERTED(map.gets(tgt)) ) {
 				nexts.emplace(next);

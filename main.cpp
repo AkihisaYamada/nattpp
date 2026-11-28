@@ -330,7 +330,7 @@ int main( int argc, char* argv[] ) try {
 			}
 			auto rule_removes = [&]( auto& remover ) {
 				auto& [stage,ord] = remover;
-				if( print_steps ) cerr << "; trying " << ord->print_name() << "..." << endl;
+				if( print_steps ) cerr << "; trying rule removal by " << ord->print_name() << "..." << endl;
 				if( stage < 1 ) {// initialize for signature
 					ord->extend_sig(p.sig,heuristic);
 					stage = 1;
@@ -355,12 +355,12 @@ int main( int argc, char* argv[] ) try {
 			p.make_dps(edge_len.value_or(8));// compute DPs
 			auto& dg = p.components.front().graph;
 			if( print_proofs ) {
-				*prf << "(dps" << endl;
+				*prf << "(dps";
 				for( auto const& [i,js] : dg ) {
 					auto const& [l,r,w] = *ASSERTED(p.rules.gets(i));
-					*prf << " (dp " << l << ' ' << r << " :number " << i;
-					if( print_dg ) *prf << "\n  :edges (" << print_list(js) << ')';
-					*prf << ')' << endl;
+					*prf << "\n (dp " << l << ' ' << r << " :number " << i;
+					if( print_dg ) *prf << " :edges (" << print_list(js) << ')';
+					*prf << ')' << flush;
 				}
 				*prf << ')' << endl;
 			}
@@ -437,7 +437,7 @@ int main( int argc, char* argv[] ) try {
 			}
 			auto& comp = p.components.front();
 			if( std::ranges::any_of( dp_removers, [&]( DpRemover& remover ){
-				if( print_steps ) cerr << "; trying " << remover.order->print_name() << "..." << endl;
+				if( print_steps ) cerr << "; trying dp removal by " << remover.order->print_name() << "..." << endl;
 				if( remover.stage == 0 ) {
 					remover.order->extend_sig(p.sig,heuristic);
 					remover.stage = 1;

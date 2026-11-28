@@ -481,12 +481,11 @@ struct GraphInterface<N>::_SccMaker {
 
 template<typename N>
 GraphInterface<N>::SccInfo const& GraphInterface<N>::scc_info() const& {
-	if( _scc_info_opt ) return *_scc_info_opt;
-	_scc_info_opt = {{}};
-	auto maker = _SccMaker(*this);
-	iter_nodes([&]( auto const& node ){
-		maker.visit(node);
-	});
+	if( !_scc_info_opt ) {
+		_scc_info_opt = {{}};
+		auto maker = _SccMaker(*this);
+		iter_nodes([&]( auto const& node ){ maker.visit(node); });
+	}
 	return *_scc_info_opt;
 }
 template<typename N>

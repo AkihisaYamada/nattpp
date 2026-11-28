@@ -116,7 +116,7 @@ bool unorder_some_edge(
 		}
 		auto& edges = encs.emplace_back(i).edges;
 		for( auto const& j : js ) {
-			auto sep = order.edge_co_order(i,j,p);
+			auto sep = order.edge_co_ge(i,j,p);
 			if( sep == false ) continue;
 			separate_some_edge = separate_some_edge || sep;
 			edges.emplace_back(j,sep);

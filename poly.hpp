@@ -140,7 +140,7 @@ public:
 	 * Meaningful only if y and t are constant, otherwise false.
 	 */
 	Smt::Exp gt_cond( Poly const& y, Poly const& s, Poly const& t ) const;
-	Smt::Exp separate( Poly const& p2 ) const;
+	Smt::Exp co_ge( Poly const& p2 ) const;
 	Smt::Compare order( Poly const& p2, Smt::Solver& solver ) const;
 	Smt::Compare co_order( Poly const& y, Smt::Solver& solver ) const {
 		return order(y,solver);
@@ -179,7 +179,7 @@ public:
 	friend MPoly& max_eq( MPoly& x, MPoly const& y );
 	Smt::Exp ge( MPoly const& x ) const;
 	Smt::Exp gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) const;
-	Smt::Exp separate( MPoly const& y ) const;
+	Smt::Exp co_ge( MPoly const& y ) const;
 	Smt::Compare order( MPoly const& y, Smt::Solver& solver ) const;
 	Smt::Compare co_order( MPoly const& y, Smt::Solver& solver ) const {
 		return order(y,solver);

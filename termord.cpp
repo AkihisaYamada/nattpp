@@ -377,9 +377,9 @@ Smt::Compare TrsOrder::_Wrapper::rule_order( ruleId i, Trs::Term const& l, Trs::
 	_rule_order_cache.emplace(i,ret);
 	return ret;
 }
-Smt::Exp TrsOrder::_Wrapper::edge_co_order( ruleId i, ruleId j, Problem& p ) {
-	auto& cache = _edge_separate_cache.gets(i) | [&]->auto&{
-		return _edge_separate_cache.emplace(i,Map<ruleId,Smt::Exp>{}).first;
+Smt::Exp TrsOrder::_Wrapper::edge_co_ge( ruleId i, ruleId j, Problem& p ) {
+	auto& cache = _edge_co_ge_cache.gets(i) | [&]->auto&{
+		return _edge_co_ge_cache.emplace(i,Map<ruleId,Smt::Exp>{}).first;
 	};
 	if( auto const& o = cache.gets(j) ) {
 		return *o;
@@ -391,7 +391,7 @@ Smt::Exp TrsOrder::_Wrapper::edge_co_order( ruleId i, ruleId j, Problem& p ) {
 	assert( f == g && ss.size() == ts.size() );
 	Smt::Exp sep = false;
 	for( size_t i = 0; i < ss.size(); i++ ) {
-		 sep = sep || _ref->separate(ss[i],ts[i]);
+		 sep = sep || _ref->co_ge(ss[i],ts[i]);
 	}
 	if( log() & SEP ) {
 		cerr << "; (>? " << src << ' ' << tgt << ") = " << sep << endl;
@@ -413,7 +413,7 @@ Smt::Exp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j, Problem& p ) {
 	if( log() & PAIR ) {
 		cerr << "; (orient_by_edge (" << i << ' ' << j << ") " << l << ' ' << r << ' ' << tgt << endl;
 	}
-	auto sep = _ref->separate_if(l,r,tgt);
+	auto sep = _ref->gt_if(l,r,tgt);
 	// Declare a boolean variable that implies orientation, but not necessarily vise versa.
 	// This is necessary for when the exact value does not contribute to satisfiability.
 	auto ret = solver().let(Smt::BOOL,sep);

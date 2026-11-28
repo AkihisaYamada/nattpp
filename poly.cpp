@@ -161,7 +161,7 @@ Smt::Exp Poly::ge( Poly const& y ) const {
 Smt::Exp Poly::gt( Poly const& y ) const {
 	return order_sub(*this,y) && (*this)[{}].as_post().gt(y[{}].as_post());
 }
-Smt::Exp Poly::separate( Poly const& y ) const {
+Smt::Exp Poly::co_ge( Poly const& y ) const {
 	return order_sub(y,*this) && y[{}].as_post().gt((*this)[{}].as_post());
 }
 Smt::Compare Poly::order( Poly const& y, Smt::Solver& solver ) const {
@@ -304,9 +304,9 @@ Smt::Exp MPoly::ge( MPoly const& y ) const {
 		return Smt::Exp::disj( _set, [&]( auto const& xp ){ return xp.ge(yp); } );
 	} );
 }
-Smt::Exp MPoly::separate( MPoly const& y ) const {
+Smt::Exp MPoly::co_ge( MPoly const& y ) const {
 	return Smt::Exp::conj( _set, [&]( auto const& xp ){
-		return Smt::Exp::disj( y._set, [&]( auto const& yp ){ return xp.separate(yp); } );
+		return Smt::Exp::disj( y._set, [&]( auto const& yp ){ return xp.co_ge(yp); } );
 	} );
 }
 

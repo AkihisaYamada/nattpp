@@ -14,10 +14,10 @@ struct TermOrder {
 	virtual std::ostream& print_sym_info( std::ostream& os, std::string const& f ) = 0;
 	virtual Smt::Compare order( Exp const& l, Exp const& r ) = 0;
 	virtual Smt::Compare co_order( Exp const& s, Exp const& t ) = 0;
-	virtual Smt::Exp separate_if( Exp const& l, Exp const& r, Exp const& t ) {
+	virtual Smt::Exp gt_if( Exp const& l, Exp const& r, Exp const& t ) {
 		throw Error("#term-order","\"unsupported gt_if\"");
 	}
-	virtual Smt::Exp separate( Exp const& s, Exp const& t ) = 0;
+	virtual Smt::Exp co_ge( Exp const& s, Exp const& t ) = 0;
 	virtual Smt::Exp mono() = 0;
 	/** collapsing: f(...x_i...) = x_i for some i */
 	virtual Smt::Exp fun_triv( std::string const& f ) = 0;
@@ -112,8 +112,8 @@ public:
 	Smt::Compare co_order_inner( Exp const& s, Exp const& t ) override {
 		return _ref->co_order(s,t);
 	}
-	Smt::Exp separate( Exp const& s, Exp const& t ) override {
-		return _ref->separate(s,t);
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override {
+		return _ref->co_ge(s,t);
 	}
 	int log() override { return _ref->log(); }
 	Smt::Solver& solver() override { return _ref->solver(); }
@@ -131,7 +131,7 @@ public:
 
 struct TrsOrder : TermOrder {
 	virtual Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) = 0;
-	virtual Smt::Exp edge_co_order( ruleId i, ruleId j, Problem& p ) = 0;
+	virtual Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) = 0;
 	virtual Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) = 0;
 	static std::unique_ptr<TrsOrder> make( std::unique_ptr<TermOrder>&& );
 private:
@@ -141,12 +141,12 @@ struct TrsOrder::_Wrapper final : TrsOrder {
 private:
 	std::unique_ptr<TermOrder> _ref;
 	Map<ruleId,Smt::Compare> _rule_order_cache;
-	Map<ruleId,Map<ruleId,Smt::Exp>> _edge_separate_cache;
+	Map<ruleId,Map<ruleId,Smt::Exp>> _edge_co_ge_cache;
 	Map<ruleId,Map<ruleId,Smt::Exp>> _bound_edge_cache;
 public:
 	_Wrapper( std::unique_ptr<TermOrder>&& ref ) : _ref(std::move(ref)) {}
 	Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) override;
-	Smt::Exp edge_co_order( ruleId i, ruleId j, Problem& p ) override;
+	Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) override;
 	Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) override;
 	int log() override { return _ref->log(); }
 	void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) override {
@@ -158,7 +158,7 @@ public:
 	std::ostream& print_sym_info( std::ostream& os, std::string const& f ) override { return _ref->print_sym_info(os,f); }
 	Smt::Compare order( Exp const& l, Exp const& r ) override { return _ref->order(l,r); }
 	Smt::Compare co_order( Exp const& s, Exp const& t ) override { return _ref->co_order(s,t); }
-	Smt::Exp separate( Exp const& s, Exp const& t ) override { return _ref->separate(s,t); }
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override { return _ref->co_ge(s,t); }
 	Smt::Exp mono() override { return _ref->mono(); }
 	Smt::Exp fun_triv( std::string const& f ) override { return _ref->fun_triv(f); }
 	Smt::Exp arg_infl( std::string const& f, uint16_t i ) override { return _ref->arg_infl(f,i); }
@@ -184,7 +184,7 @@ public:
 	Smt::Exp term_used( Trs::Term const& t ) & override;
 	Smt::Exp rule_used( ruleId i ) & override;
 	Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) override { return _ref->rule_order(i,l,r); }
-	Smt::Exp edge_co_order( ruleId i, ruleId j, Problem& p ) override { return _ref->edge_co_order(i,j,p); }
+	Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) override { return _ref->edge_co_ge(i,j,p); }
 	Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) override { return _ref->orient_by_edge(i,j,p); }
 	int log() override { return _ref->log(); }
 	void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) override {
@@ -196,7 +196,7 @@ public:
 	std::ostream& print_sym_info( std::ostream& os, std::string const& f ) override { return _ref->print_sym_info(os,f); }
 	Smt::Compare order( Exp const& l, Exp const& r ) override { return _ref->order(l,r); }
 	Smt::Compare co_order( Exp const& s, Exp const& t ) override { return _ref->co_order(s,t); }
-	Smt::Exp separate( Exp const& s, Exp const& t ) override { return _ref->separate(s,t); }
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override { return _ref->co_ge(s,t); }
 	Smt::Exp mono() override { return _ref->mono(); }
 	Smt::Exp fun_triv( std::string const& f ) override { return _ref->fun_triv(f); }
 	Smt::Exp arg_infl( std::string const& f, uint16_t i ) override { return _ref->arg_infl(f,i); }
@@ -216,11 +216,11 @@ public:
 	Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) override {
 		return _ref->rule_order(i,l,r);
 	}
-	Smt::Exp separate( Exp const& s, Exp const& t ) override {
-		return _ref->separate(s,t);
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override {
+		return _ref->co_ge(s,t);
 	}
-	Smt::Exp edge_co_order( ruleId i, ruleId j, Problem& p ) override {
-		return _ref->edge_co_order(i,j,p);
+	Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) override {
+		return _ref->edge_co_ge(i,j,p);
 	}
 	Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) override { return _ref->orient_by_edge(i,j,p); }
 	int log() override { return _ref->log(); }
@@ -250,7 +250,7 @@ public:
 	Smt::Solver& solver() override { return _solver; }
 	Smt::Compare order( Exp const& l, Exp const& r ) override { return {true,false}; }
 	Smt::Compare co_order( Exp const& s, Exp const& t ) override { return {true,false}; }
-	Smt::Exp separate( Exp const& s, Exp const& t ) override { return false; }
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override { return false; }
 	std::ostream& print_name( std::ostream& os ) override { return os << "trivial-order"; }
 	std::ostream& print_class( std::ostream& os ) override { return os << "trivial-order"; }
 	std::ostream& print_sym_info( std::ostream& os, std::string const& sig ) override { return os; }
@@ -259,7 +259,7 @@ public:
 	Smt::Exp arg_infl( std::string const& f, uint16_t i ) override { return true; }
 	Smt::Exp arg_used( std::string const& f, uint16_t i ) override { return true; }
 	Smt::Compare rule_order( ruleId, Trs::Term const&, Trs::Term const& ) override { return {true,false}; }
-	Smt::Exp edge_co_order( ruleId, ruleId, Problem& ) override { return false; }
+	Smt::Exp edge_co_ge( ruleId, ruleId, Problem& ) override { return false; }
 	Smt::Exp orient_by_edge( ruleId, ruleId, Problem& ) override { return false; }
 	Smt::Exp term_used( Trs::Term const& ) & override { return true; }
 	Smt::Exp rule_used( ruleId ) & override { return true; }
@@ -326,14 +326,14 @@ public:
 		}
 		return si.co_order(ti,_solver);
 	}
-	Smt::Exp separate( Exp const& s, Exp const& t ) override {
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override {
 		A const& si = intp(s), ti = intp(t);
 		if( _log & SEP ) {
 			std::cerr << "; (< " << s << ' ' << t << ")\n;   " << si << "\n;   " << ti << std::endl;
 		}
-		return si.separate(ti);
+		return si.co_ge(ti);
 	}
-	Smt::Exp separate_if( Exp const& l, Exp const& r, Exp const& t ) override {
+	Smt::Exp gt_if( Exp const& l, Exp const& r, Exp const& t ) override {
 		auto const& [f,rs] = *r;
 		auto const& [g,ts] = *t;
 		if( f != g || rs.size() != ts.size() ) {
@@ -456,7 +456,7 @@ public:
 			l,r
 		);
 	}
-	Smt::Exp separate( Exp const& s, Exp const& t ) override {
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override {
 		auto co = co_order(t,s);
 		return co.ge && co.str;
 	}

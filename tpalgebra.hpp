@@ -40,11 +40,11 @@ struct TupleVal {
 	Smt::Compare co_order( TupleVal const& r, Smt::Solver& solver ) const {
 		assert(false);
 	}
-	Smt::Exp separate( TupleVal const& r ) const {
+	Smt::Exp co_ge( TupleVal const& r ) const {
 		size_t n = vec.size();
-		if( n == 0 ) throw Error("#tuple_algebra","\"separating empty tuple\"");
-		if( n != r.vec.size() ) throw Error("#tuple_algebra","\"separating wrong size\"");
-		return Smt::Exp::disj( 0, n, [&]( size_t i ){ return vec[i].separate(r.vec[i]); });
+		if( n == 0 ) throw Error("#tuple_algebra","\"co_ge empty tuple\"");
+		if( n != r.vec.size() ) throw Error("#tuple_algebra","\"co_ge wrong size\"");
+		return Smt::Exp::disj( 0, n, [&]( size_t i ){ return vec[i].co_ge(r.vec[i]); });
 	}
 	Smt::Exp gt_cond( TupleVal const& r, TupleVal const& s, TupleVal const& t ) const {
 		// TODO! very restricted

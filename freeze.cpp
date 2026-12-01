@@ -10,7 +10,7 @@ struct FreezeType {
 	std::vector<std::pair<bool,bool>> args;
 	static FreezeType uncurry( Trs::Rank const& rank ) {
 		FreezeType ret = {
-			.freezer = rank.arity > 1,
+			.freezer = rank.arity > 0,
 			.freezee = rank.arity == 0 && rank.defined_by.empty(),
 			.visited = false,
 			.args = std::vector(rank.arity,std::pair{false,false}),
@@ -20,7 +20,7 @@ struct FreezeType {
 	}
 	static FreezeType anypos( Trs::Rank const& rank ) {
 		return {
-			.freezer = rank.arity > 1,
+			.freezer = rank.arity > 0,
 			.freezee = rank.defined_by.empty(),// constructor argument is freezable
 			.visited = false,
 			.args = std::vector(rank.arity,std::pair{true,false}),

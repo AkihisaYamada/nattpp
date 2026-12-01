@@ -199,8 +199,9 @@ Smt::Exp Poly::bounded_above() const {
 Smt::Exp Poly::gt_cond( Poly const& y, Poly const& s, Poly const& t ) const {
 	return y.bounded_above() && [&]{
 		return t.bounded_below() && [&]{
-			auto const& yc = y[{}].as_post(), tc = t[{}].as_post();
-			return order_sub(*this,s) && (operator[]({}).as_post() + tc).gt(yc + s[{}].as_post());
+			auto const& yc = y[{}].as_post(), sc = s[{}].as_post(), tc = t[{}].as_post();
+			if( s.is_const() ) return !sc.ge(tc);
+			return order_sub(*this,s) && (operator[]({}).as_post() + tc).gt(yc + sc);
 		};
 	};
 }

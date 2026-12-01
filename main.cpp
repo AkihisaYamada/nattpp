@@ -94,128 +94,131 @@ int main( int argc, char* argv[] ) try {
 	vector<RuleRemInfo> rulerem_specs;
 	struct DpRemInfo { Exp exp; Opt<Exp> smt; bool usable = true; bool edge = false; };
 	vector<DpRemInfo> dprem_specs;
-	for( int i = 1; i < argc; i++ ) {
+	int i;
+	auto require_arg = [&]{
+		auto& opt = argv[i];
+		i++;
+		if( i == argc ) throw Error("#missing-arg",opt);
+	};
+	static auto print_ref = [&]( std::string const& )->bool& {
+		static Map<std::string,bool&> print_map = {
+			{"problem",print_problem},
+			{"proof",print_proofs},
+			{"step",print_steps},
+			{"dg",print_dg},
+			{"usable",print_usables},
+			{"fail",print_on_fail},
+			{"maxsum",print_maxsym},
+		};
+		return print_map.gets(argv[i]) | [&]{ throw Error("#main","\"unknown print option\"",argv[i]); };
+	};
+	OrdMap<std::string,std::pair<std::string,std::function<void(void)>>> map = {
+		{ "-q", { ":\tquiet mode", [&]{
+			print_problem = print_proofs = print_steps = print_freezed = print_dp = print_on_fail = false;
+		}}},
+		{ "-order-some", { ":\torder some rule", [&]{
+			if( mode != UNSET ) throw Error("#duplicate-mode",argv[i]);
+			mode = SOME;
+		}}},
+		{ "-proof", { " <out>:\tspecify proof output", [&]{
+			if( oprf ) throw Error("#duplicate-proof");
+			require_arg();
+			oprf.emplace(argv[i]);
+		}}},
+		{ "-freeze", { " (full|uncurry|none):\tfreezing mode", [&]{
+			require_arg();
+			static Map<std::string,FreezingMode> map = {
+				{"full",FreezingMode::FULL},{"uncurry",FreezingMode::UNCURRY},{"none",FreezingMode::NONE}
+			};
+			allow_freezing = map.gets(argv[i]) | [&]{ throw Error("#command","\"unknown freezing mode\"",argv[i]); };
+		}}},
+		{ "-edge", { " (none|auto|full):\tedge remove mode", [&]{
+			require_arg();
+			static Map<std::string,EdgeMode> map = {
+				{"full",EdgeMode::FULL},{"auto",EdgeMode::AUTO},{"none",EdgeMode::NONE}
+			};
+			allow_edge = map.gets(argv[i]) | [&]{ throw Error("#command","\"unknown edge remove mode\"",argv[i]); };
+		}}},
+		{ "-edge-len", { " <nat>:\tedge length", [&]{
+			if( edge_len ) throw Error("#duplicate-option",argv[i]);
+			require_arg();
+			edge_len = {(uint8_t)as_nat(argv[i],[](auto i){ return i < 127; })};
+		}}},
+		{ "-smt", { " <exp>:\tspecify SMT", [&]{
+			require_arg();
+			default_smt_spec = Exp::of(argv[i]);
+		}}},
+		{ "-log", { " <lvl>:\tlog level", [&]{
+			if( default_log != -1 ) throw Error("#duplicate-log");
+			require_arg();
+			default_log = TermOrder::log_of(argv[i]);
+		}}},
+		{ "-print", { " (problem|proof|step|dg|dp|usable|fail|maxsum):\tprint dependency graph", [&]{
+			require_arg();
+			print_ref(argv[i]) = true;
+		}}},
+		{ "-no-print", { " (problem|proof|step|dg|dp|usable|fail|maxsum):\tprint dependency graph", [&]{
+			require_arg();
+			print_ref(argv[i]) = false;
+		}}},
+		{ "-s", { "<exp>:\t strategy", [&]{
+			default_strategy = false;
+			require_arg();
+			auto reader = Reader(argv[i]);
+			while( reader.opens() ) {
+				if( reader.reads_sym("rule-remover") ) {
+					auto& spec = rulerem_specs.emplace_back(reader.read_exp());
+					for(;;) {
+						if( reader.reads_key(":smt") ) {
+							spec.smt.emplace(reader.read_exp());
+						} else {
+							break;
+						}
+					}
+				} else if( reader.reads_sym("dp-remover") ) {
+					auto& spec = dprem_specs.emplace_back(reader.read_exp());
+					for(;;) {
+						if( reader.reads_key(":usable") ) {
+							spec.usable = reader.read_bool();
+						} else if( reader.reads_key(":edge") ) {
+							spec.edge = reader.read_bool();
+						} else if( reader.reads_key(":smt") ) {
+							spec.smt.emplace(reader.read_exp());
+						} else {
+							break;
+						}
+					}
+				} else {
+					throw reader.error("#syntax","\"malformed strategy\"");
+				}
+				reader.close();
+			}
+			reader.eof();
+		}}},
+		{ "-dp", { ":\tcompute dependency pairs", [&]{
+			use_dp = true;
+			default_strategy = false;
+		}}},
+		{ "-super", { ":\tsuperterm criterion", [&]{
+			require_arg();
+			use_superterm_criterion = as_bool(argv[i]);
+		}}},
+		{ "-subst", { " <subst>\tapply substitution", [&]{
+			require_arg();
+			osubst = {StrDeriver::of(Exp::of(argv[i]))};
+		}}},
+		{ "-h", { ":\tshow this help", [&]{
+			cout << "usage: " << argv[0] << " [<option>...] [<input>]" << endl << "options:" << endl;
+			for( auto const& [opt,body] : map ) {
+				auto const& [help,fun] = body;
+				cout << "  " << opt << help << endl;
+			}
+			exit(0);
+		}}}
+	};
+	for( i = 1; i < argc; i++ ) {
 		if( argv[i][0] == '-' ) {
 			string_view opt = argv[i];
-			auto require_arg = [&]{
-				i++;
-				if( i == argc ) throw Error("#missing-arg",opt);
-			};
-			static auto print_ref = [&]( std::string const& )->bool& {
-				static Map<std::string,bool&> print_map = {
-					{"problem",print_problem},
-					{"proof",print_proofs},
-					{"step",print_steps},
-					{"dg",print_dg},
-					{"usable",print_usables},
-					{"fail",print_on_fail},
-					{"maxsum",print_maxsym},
-				};
-				return print_map.gets(argv[i]) | [&]{ throw Error("#main","\"unknown print option\"",argv[i]); };
-			};
-			OrdMap<std::string,std::pair<std::string,std::function<void(void)>>> map = {
-				{ "-q", { ":\tquiet mode", [&]{
-					print_problem = print_proofs = print_steps = print_freezed = print_dp = print_on_fail = false;
-				}}},
-				{ "-order-some", { ":\torder some rule", [&]{
-					if( mode != UNSET ) throw Error("#duplicate-mode",opt);
-					mode = SOME;
-				}}},
-				{ "-proof", { " <out>:\tspecify proof output", [&]{
-					if( oprf ) throw Error("#duplicate-proof");
-					require_arg();
-					oprf.emplace(argv[i]);
-				}}},
-				{ "-freeze", { " (full|uncurry|none):\tfreezing mode", [&]{
-					require_arg();
-					static Map<std::string,FreezingMode> map = {
-						{"full",FreezingMode::FULL},{"uncurry",FreezingMode::UNCURRY},{"none",FreezingMode::NONE}
-					};
-					allow_freezing = map.gets(argv[i]) | [&]{ throw Error("#command","\"unknown freezing mode\"",argv[i]); };
-				}}},
-				{ "-edge", { " (none|auto|full):\tedge remove mode", [&]{
-					require_arg();
-					static Map<std::string,EdgeMode> map = {
-						{"full",EdgeMode::FULL},{"auto",EdgeMode::AUTO},{"none",EdgeMode::NONE}
-					};
-					allow_edge = map.gets(argv[i]) | [&]{ throw Error("#command","\"unknown edge remove mode\"",argv[i]); };
-				}}},
-				{ "-edge-len", { " <nat>:\tedge length", [&]{
-					if( edge_len ) throw Error("#duplicate-option",argv[i]);
-					require_arg();
-					edge_len = {(uint8_t)as_nat(argv[i],[](auto i){ return i < 127; })};
-				}}},
-				{ "-smt", { " <exp>:\tspecify SMT", [&]{
-					require_arg();
-					default_smt_spec = Exp::of(argv[i]);
-				}}},
-				{ "-log", { " <lvl>:\tlog level", [&]{
-					if( default_log != -1 ) throw Error("#duplicate-log");
-					require_arg();
-					default_log = TermOrder::log_of(argv[i]);
-				}}},
-				{ "-print", { " (problem|proof|step|dg|dp|usable|fail|maxsum):\tprint dependency graph", [&]{
-					require_arg();
-					print_ref(argv[i]) = true;
-				}}},
-				{ "-no-print", { " (problem|proof|step|dg|dp|usable|fail|maxsum):\tprint dependency graph", [&]{
-					require_arg();
-					print_ref(argv[i]) = false;
-				}}},
-				{ "-s", { "<exp>:\t strategy", [&]{
-					default_strategy = false;
-					require_arg();
-					auto reader = Reader(argv[i]);
-					while( reader.opens() ) {
-						if( reader.reads_sym("rule-remover") ) {
-							auto& spec = rulerem_specs.emplace_back(reader.read_exp());
-							for(;;) {
-								if( reader.reads_key(":smt") ) {
-									spec.smt.emplace(reader.read_exp());
-								} else {
-									break;
-								}
-							}
-						} else if( reader.reads_sym("dp-remover") ) {
-							auto& spec = dprem_specs.emplace_back(reader.read_exp());
-							for(;;) {
-								if( reader.reads_key(":usable") ) {
-									spec.usable = reader.read_bool();
-								} else if( reader.reads_key(":edge") ) {
-									spec.edge = reader.read_bool();
-								} else if( reader.reads_key(":smt") ) {
-									spec.smt.emplace(reader.read_exp());
-								} else {
-									break;
-								}
-							}
-						} else {
-							throw reader.error("#syntax","\"malformed strategy\"");
-						}
-						reader.close();
-					}
-					reader.eof();
-				}}},
-				{ "-dp", { ":\tcompute dependency pairs", [&]{
-					use_dp = true;
-					default_strategy = false;
-				}}},
-				{ "-super", { ":\tsuperterm criterion", [&]{
-					use_superterm_criterion = true;
-				}}},
-				{ "-subst", { " <subst>\tapply substitution", [&]{
-					require_arg();
-					osubst = {StrDeriver::of(Exp::of(argv[i]))};
-				}}},
-				{ "-h", { ":\tshow this help", [&]{
-					cout << "usage: " << argv[0] << " [<option>...] [<input>]" << endl << "options:" << endl;
-					for( auto const& [opt,body] : map ) {
-						auto const& [help,fun] = body;
-						cout << "  " << opt << help << endl;
-					}
-					exit(0);
-				}}}
-			};
 			auto const& body = map.gets(opt);
 			if( !body ) {
 				throw Error("#unknown-option",argv[i]);
@@ -280,7 +283,7 @@ int main( int argc, char* argv[] ) try {
 	auto decomp_sccs = [&]{
 		if( p.decomp_sccs() ) {
 			if( p.components.empty() ) {
-				if( print_steps ) cerr << "; no SCC" << endl;
+				if( print_steps ) cerr << "; no SCCs" << endl;
 				throw Answer::YES;
 			}
 			print_scc_count();
@@ -344,11 +347,13 @@ int main( int argc, char* argv[] ) try {
 					}
 				});
 			};
-			do {
-				if( p.rules.empty() ) throw Answer::YES;
-				if( std::ranges::any_of(rule_removers,rule_removes) ) continue;
-			} while(0);
-
+			for(;;) {
+				if( p.rules.empty() ) {
+					if( print_steps ) *prf << "; no rules" << endl;
+					throw Answer::YES;
+				}
+				if( !std::ranges::any_of(rule_removers,rule_removes) ) break;
+			}
 			if( !use_dp ) throw Answer::MAYBE;
 
 			if( print_steps ) cerr << "; taking dependency pairs" << endl;
@@ -363,6 +368,10 @@ int main( int argc, char* argv[] ) try {
 					*prf << ')' << flush;
 				}
 				*prf << ')' << endl;
+			}
+			if( dg.empty() ) {
+				if( print_steps ) *prf << "; no DPs" << endl;
+				throw Answer::YES;
 			}
 			do_print_usables();
 			// superterm criterion

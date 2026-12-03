@@ -11,6 +11,14 @@ else
 	export nproc=$(nproc)
 fi
 
+if [ $1 == '-t' ]; then
+	shift
+	export TIMEOUT=$1
+	shift
+else
+	export TIMEOUT=60
+fi
+
 if [ $1 == '-p' ]; then
 	shift
 	export jobpath=$(realpath $1)
@@ -31,7 +39,6 @@ shift
 export config=$1
 shift
 
-export TIMEOUT=60
 
 if [[ -z $config ]]
 then export participant=$solver

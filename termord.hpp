@@ -342,7 +342,7 @@ assert(false);
 		}
 		Smt::Exp ret = false;
 		A& la = intp(l), ra = intp(r);
-		for( uint i = 0; i < rs.size(); i++ ) {
+		for( unsigned int i = 0; i < rs.size(); i++ ) {
 			if( log() & SEP ) {
 				std::cerr << "; (orient_by_edge_arg " << i << " (=> (>= "
 					<< rs[i] << ' ' << ts[i] << ") (> " << l << ' ' << r << ")))" << std::endl;

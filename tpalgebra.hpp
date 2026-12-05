@@ -8,7 +8,7 @@ struct TupleExp {
 	Smt::PreExp ge( TupleExp const& y ) const& {
 		Smt::PreExp ret = true;
 		if( vec.size() != y.vec.size() ) throw Error("#tuple","\"comparing different sizes\"");
-		for( uint i = 0; i < vec.size(); i++ ) {
+		for( unsigned int i = 0; i < vec.size(); i++ ) {
 			ret = ret && vec[i].ge(y.vec[i]);
 		}
 		return ret;

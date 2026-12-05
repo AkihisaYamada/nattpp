@@ -75,16 +75,16 @@ public:
 	std::pair<Fun,std::vector<Term>> const& operator*() const& {
 		return *_ref;
 	}
-	Term arg( uint i ) && {
+	Term arg( unsigned int i ) && {
 		assert( i < args().size() );
 		return args()[i];
 	}
-	Term const& arg( uint i ) const& {
+	Term const& arg( unsigned int i ) const& {
 		assert( i < args().size() );
 		return args()[i];
 	}
 	/** Returns i-th argument and increment i. */
-	Opt<Term const&> gets_arg( uint& i ) const& {
+	Opt<Term const&> gets_arg( unsigned int& i ) const& {
 		if( i < args().size() ) {
 			auto const& a = arg(i);
 			if( !is_key(a) ) {
@@ -95,12 +95,12 @@ public:
 		return {};
 	}
 	/** Returns i-th argument and increment i. */
-	Term const& get_arg( uint& i ) const&;
+	Term const& get_arg( unsigned int& i ) const&;
 	/** Asserts i is the number of arguments. */
-	bool gets_end( uint i ) const& {
+	bool gets_end( unsigned int i ) const& {
 		return i == args().size();
 	}
-	void get_end( uint i ) const&;
+	void get_end( unsigned int i ) const&;
 	template<typename Fn>
 	Term<std::invoke_result_t<Fn, F const&>> map( Fn&& f ) const {
 		Term<std::invoke_result_t<Fn, F const&>> ret = f(fun());
@@ -177,19 +177,19 @@ struct Error : std::exception, Term<std::string> {
 	using Term<std::string>::Term;
 };
 template<typename F>
-Term<F> const& Term<F>::get_arg( uint& i ) const& {
+Term<F> const& Term<F>::get_arg( unsigned int& i ) const& {
 	return gets_arg(i) | [&]{ throw Error("#too-few-args",*this); };
 }
 template<typename F>
-void Term<F>::get_end( uint i ) const& {
+void Term<F>::get_end( unsigned int i ) const& {
 	if( !gets_end(i) ) throw Error("#expected-rparen",arg(i));
 }
 
-inline ulong as_nat( std::string_view const& str ) {
+inline unsigned long as_nat( std::string_view const& str ) {
 	return is_nat(str) | [&]{ throw Error("#expected-nat",str); };
 }
 
-inline ulong as_nat( std::string_view const& str, std::function<bool(ulong)> const& test ) {
+inline unsigned long as_nat( std::string_view const& str, std::function<bool(unsigned long)> const& test ) {
 	auto ret = as_nat(str);
 	if( !test(ret) ) throw Error("#nat-out-of-range",str);
 	return ret;
@@ -238,13 +238,13 @@ struct Exp : Term<std::string> {
 	bool as_bool() const& {
 		return is_bool() | [&]{ throw Error("#expected-bool",*this); };
 	}
-	Opt<ulong> is_nat() const& {
+	Opt<unsigned long> is_nat() const& {
 		return is_unapplied() >>= ::is_nat;
 	}
-	ulong as_nat() const& {
+	unsigned long as_nat() const& {
 		return is_nat() | [&]{ throw Error("#expected-nat",*this); };
 	}
-	ulong as_nat( std::function<bool(ulong)> const& test ) const& {
+	unsigned long as_nat( std::function<bool(unsigned long)> const& test ) const& {
 		auto ret = as_nat();
 		if( test(ret) ) return ret;
 		throw Error("#nat-out-of-range",*this);
@@ -277,7 +277,7 @@ inline Exp::KeyValProc const Exp::NO_KEY = []( std::string_view const&, Exp cons
 class Exp::Proc {
 	friend Exp;
 	Exp _exp;
-	uint _pos;
+	unsigned int _pos;
 	Proc( Exp const& e ) : _exp(e), _pos(0) {}
 public:
 	Exp exp() && { return _exp; }
@@ -425,18 +425,18 @@ public:
 		}
 		return {};
 	}
-	Opt<ulong> reads_nat() {
+	Opt<unsigned long> reads_nat() {
 		return reads_sym( is_nat );
 	}
-	ulong read_nat() {
+	unsigned long read_nat() {
 		return reads_nat() | [&]{ throw error("#missing-number"); };
 	}
-	Opt<ulong> reads_nat( std::function<bool(ulong)> const& test ) {
+	Opt<unsigned long> reads_nat( std::function<bool(unsigned long)> const& test ) {
 		return reads_nat() >>= [&]( auto n ){
 			return test(n) ? Opt{n} : throw error("#invalid-value",std::to_string(n));
 		};
 	}
-	ulong read_nat( std::function<bool(ulong)> const& test ) {
+	unsigned long read_nat( std::function<bool(unsigned long)> const& test ) {
 		auto ret = read_nat();
 		return test(ret) ? ret : throw error("#invalid-value",std::to_string(ret));
 	}

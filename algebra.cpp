@@ -17,7 +17,7 @@ ArgTerm<std::string> argterm_of( Exp const& exp ) {
 StrDeriver StrDeriver::of( Exp const& exp ) {
 	StrDeriver ret;
 	if( exp.fun() == "subst" ) {
-		uint n = 0;
+		unsigned int n = 0;
 		while( auto p = exp.gets_arg(n) ) {
 			auto [x,args] = **p;
 			if( args.size() != 1 ) throw Error("#syntax");

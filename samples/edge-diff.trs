@@ -1,0 +1,9 @@
+(VAR x y d)
+(RULES
+ -(x,0) -> x
+ -(0,y) -> 0
+ -(S(x),S(y)) -> -(x,y)
+
+ m(x,y) -> u(-(x,y),x,y)
+ u(S(d),x,y) -> m(x,S(y))
+)

@@ -270,13 +270,15 @@ struct DerivedTermOrder final : MemoizedTermOrder {
 private:
 	Smt::Solver _solver;
 	OrdMap<Trs::Term,A> _evals;
-	std::string _name;
+	Exp _name;
+	Exp _carrier;
 	int _log;
 	Algebra<std::string,A> const _intp;
 public:
 	Template::Deriver deriver;
 	DerivedTermOrder(
-		std::string name,
+		Exp const& name,
+		Exp const& carrier,
 		Algebra<Template::Sym,A>&& org,
 		Exp const& temp,
 		Smt::Solver&& sol_,
@@ -284,12 +286,14 @@ public:
 		int log_
 	) : _solver(std::move(sol_)),
 		_name(name),
+		_carrier(carrier),
 		_log(log_),
 		deriver(temp,_solver,mono,log_),
 		_intp(deriver.derive(std::move(org))) {
 	}
 	DerivedTermOrder(
-		std::string name,
+		Exp const& name,
+		Exp const& carrier,
 		Algebra<Template::Sym,A> const& org,
 		Exp const& temp,
 		Smt::Solver&& sol_,
@@ -297,6 +301,7 @@ public:
 		int log_
 	) : _solver(std::move(sol_)),
 		_name(name),
+		_carrier(carrier),
 		_log(log_),
 		deriver(temp,_solver,mono,log_),
 		_intp(deriver.derive(org)) {
@@ -355,7 +360,7 @@ assert(false);
 //		return solver().expand(la.vars().quantify(sort, cond.imp(la.gt_exp(ra))));
 	}
 	std::ostream& print_class( std::ostream& os ) override {
-		return os << "derived-order";
+		return os << "derived-order " << _carrier;
 	}
 	std::ostream& print_name( std::ostream& os ) override {
 		return os << _name;

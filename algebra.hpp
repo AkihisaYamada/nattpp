@@ -29,8 +29,8 @@ public:
 	template<typename Arg>
 		requires (!std::same_as<std::remove_cvref_t<Arg>,Algebra>) && std::is_constructible_v<Intp,Arg&&>
 	Algebra( Arg&& arg ) : _intp(std::forward<Arg>(arg)) {}
-	Algebra(Algebra&&) = default;
-	Algebra(Algebra const&) = delete;
+	Algebra( Algebra&& ) = default;
+	Algebra( Algebra const& ) = delete;
 	T operator()( F const& f, std::vector<T>&& args ) const {
 		return _intp(f,std::move(args));
 	}

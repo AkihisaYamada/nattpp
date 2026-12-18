@@ -480,60 +480,68 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "mono-sum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("mono-sum",Poly::POS_ALGEBRA,Template::MONO_SUM,std::move(smt),true,log);
+		return std::make_unique<DerivedTermOrder<Poly>>("mono-sum","pos",Poly::POS_ALGEBRA,Template::MONO_SUM,std::move(smt),true,log);
 	} else if( f == "mono-poly2" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("mono-poly2",Poly::POS_ALGEBRA,Template::MONO_POLY2,std::move(smt),true,log);
+		return std::make_unique<DerivedTermOrder<Poly>>("mono-poly2","pos",Poly::POS_ALGEBRA,Template::MONO_POLY2,std::move(smt),true,log);
 	} else if( f == "sum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("sum",Poly::POS_ALGEBRA,Template::SUM,std::move(smt),false,log);
+		return std::make_unique<DerivedTermOrder<Poly>>("sum","pos",Poly::POS_ALGEBRA,Template::SUM,std::move(smt),false,log);
 	} else if( f == "mat2b" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2b", tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2B, std::move(smt), false, log
+			"mat2b", Exp{"cons","pos","pos"}, tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2B, std::move(smt), false, log
 		);
 	} else if( f == "mat2n" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2n", tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2N, std::move(smt), false, log
+			"mat2n", Exp{"cons","pos","pos"}, tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2N, std::move(smt), false, log
 		);
 	} else if( f == "max" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("max",MPoly::POS_ALGEBRA,Template::MAX,std::move(smt),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>(
+			"max","pos",MPoly::POS_ALGEBRA,Template::MAX,std::move(smt),false,log
+		);
 	} else if( f == "maxsum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("maxsum",MPoly::POS_ALGEBRA,Template::MAXSUM,std::move(smt),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>(
+			"maxsum","pos",MPoly::POS_ALGEBRA,Template::MAXSUM,std::move(smt),false,log
+		);
 	} else if( f == "imax" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("imax",MPoly::POS_ALGEBRA,Template::IMAX,std::move(smt),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>(
+			"imax","pos",MPoly::POS_ALGEBRA,Template::IMAX,std::move(smt),false,log
+		);
 	} else if( f == "imaxsum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>("imaxsum",MPoly::POS_ALGEBRA,Template::IMAXSUM,std::move(smt),false,log);
+		return std::make_unique<DerivedTermOrder<MPoly>>(
+			"imaxsum","pos",MPoly::POS_ALGEBRA,Template::IMAXSUM,std::move(smt),false,log
+		);
 	} else if( f == "sum_negsum" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"sum_negsum",tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::SUM_NEGSUM, std::move(smt), false, log
+			"sum_negsum", Exp{"cons","pos","neg"}, tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::SUM_NEGSUM, std::move(smt), false, log
 		);
 	} else if( f == "imaxsum_negsum" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"imaxsum_negsum", tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::IMAXSUM_NEGSUM, std::move(smt), false, log
+			"imaxsum_negsum", Exp{"cons","pos","neg"}, tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::IMAXSUM_NEGSUM, std::move(smt), false, log
 		);
 	} else if( f == "full_neg" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"full_neg", tuple_algebra<Range,Poly>({Range::FULL,Range::NEG}), Template::FULL_NEG, std::move(smt), false, log
+			"full_neg", Exp{"cons","full","neg"}, tuple_algebra<Range,Poly>({Range::FULL,Range::NEG}), Template::FULL_NEG, std::move(smt), false, log
 		);
 	} else if( f == "template" ) {
 		Exp ranexp = proc.get_arg();
@@ -541,7 +549,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		proc, log_key(log) || mono_key;
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"custom-template", tuple_algebra<Range,MPoly>(Range::of(ranexp)), exp, std::move(smt), mono, log );
+			"custom-template", ranexp, tuple_algebra<Range,MPoly>(Range::of(ranexp)), exp, std::move(smt), mono, log );
 	} else if( f == "path-order" ) {
 		Opt<Exp> w;
 		Opt<PathOrder::StatusFun> status;

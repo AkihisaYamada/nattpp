@@ -18,8 +18,8 @@ std::ostream& operator<<( std::ostream& os, Template::Sym const& sym ) {
 }
 
 ArgTerm<Template::Sym>& operator+=( ArgTerm<Template::Sym>& x, ArgTerm<Template::Sym> const& y ) {
-	auto xf = x.fun().ref<Template::Sym>();
-	auto yf = y.fun().ref<Template::Sym>();
+	auto xf = x.fun().gets<Template::Sym>();
+	auto yf = y.fun().gets<Template::Sym>();
 	if( xf ) {
 		auto const& xe = xf->is_smt();
 		if( yf ) {
@@ -69,8 +69,8 @@ ArgTerm<Template::Sym>& operator+=( ArgTerm<Template::Sym>& x, ArgTerm<Template:
 }
 
 ArgTerm<Template::Sym>& operator*=( ArgTerm<Template::Sym>& x, ArgTerm<Template::Sym> const& y ) {
-	auto xs = x.fun().ref<Template::Sym>();
-	auto ys = y.fun().ref<Template::Sym>();
+	auto xs = x.fun().gets<Template::Sym>();
+	auto ys = y.fun().gets<Template::Sym>();
 	if( xs ) {
 		auto const& xe = xs->is_smt();
 		if( xe ) {
@@ -112,7 +112,7 @@ ArgTerm<Template::Sym> ite(
 	ArgTerm<Template::Sym> const& t,
 	ArgTerm<Template::Sym> const& e
 ) {
-	if( auto const& ifun = i.fun().ref<Template::Sym>() ) {
+	if( auto const& ifun = i.fun().gets<Template::Sym>() ) {
 		if( auto ie = ifun->is_smt() ) {
 			if( auto const& ie2 = ie->is_post() ) {
 				if( *ie2 == Smt::TRUE ) return t;
@@ -123,10 +123,10 @@ ArgTerm<Template::Sym> ite(
 	return {Template::Fun(Smt::ITE),i,t,e};
 }
 ArgTerm<Template::Sym>& max_eq( ArgTerm<Template::Sym>& x, ArgTerm<Template::Sym> const& y ) {
-	auto const& [xsym,xargs] = *x;
-	auto const& [ysym,yargs] = *y;
+	auto const& [xsym,xargs] = x.ref();
+	auto const& [ysym,yargs] = y.ref();
 	std::vector<ArgTerm<Template::Sym>> args;
-	if( xsym.ref<Template::Sym>() && [&]( auto const& sym ){
+	if( xsym.gets<Template::Sym>() && [&]( auto const& sym ){
 		return sym.is_fun() && [&]( auto const& f ){ return f.name == Smt::MAX; };
 	} ) {
 		for( auto const& xarg : xargs ) {
@@ -135,7 +135,7 @@ ArgTerm<Template::Sym>& max_eq( ArgTerm<Template::Sym>& x, ArgTerm<Template::Sym
 	} else {
 		args.emplace_back(x);
 	}
-	if( ysym.ref<Template::Sym>() && [&]( auto const& sym ){
+	if( ysym.gets<Template::Sym>() && [&]( auto const& sym ){
 		return sym.is_fun() && [&]( auto const& f ){ return f.name == Smt::MAX; };
 	} ) {
 		for( auto const& yarg : yargs ) {
@@ -149,11 +149,11 @@ ArgTerm<Template::Sym>& max_eq( ArgTerm<Template::Sym>& x, ArgTerm<Template::Sym
 
 Algebra<Sum<Template::Sym,Arg>,ArgTerm<Template::Sym>> Template::instantiator( Smt::Solver& solver ) {
 	return [&]( Sum<Sym,Arg> const& sym, std::vector<ArgTerm<Sym>>&& args )->ArgTerm<Sym>{
-		if( auto const& a = sym.ref<Arg>() ) {
+		if( auto const& a = sym.gets<Arg>() ) {
 			assert( args.empty() );
 			return sym;
 		}
-		auto const& fe = sym.ref<Sym>();
+		auto const& fe = sym.gets<Sym>();
 		if( auto const& e = fe->is_smt() ) {
 			assert( args.empty() );
 			return solver.get_value(*e);
@@ -410,27 +410,27 @@ Exp const Template::IMAXSUM = Exp("cond",
 		)
 	)
 );
-Exp const Template::MAT2N = Exp("tp",
+Exp const Template::MAT2N = Exp("cons",
 	Exp("+",Exp("args","+",
 		Exp("+",
-			Exp("*",_POSCONST,Exp("prj0","arg")),
-			Exp("*",_POSCONST,Exp("prj1","arg"))
+			Exp("*",_POSCONST,Exp("car","arg")),
+			Exp("*",_POSCONST,Exp("cdr","arg"))
 		)),
 		_POSCONST
 	),
 	Exp("+",Exp("args","+",
 		Exp("+",
-			Exp("*",_POSCONST,Exp("prj0","arg")),
-			Exp("*",_POSCONST,Exp("prj1","arg"))
+			Exp("*",_POSCONST,Exp("car","arg")),
+			Exp("*",_POSCONST,Exp("cdr","arg"))
 		)),
 		_POSCONST
 	)
 );
-Exp const Template::MAT2B = Exp("tp",
+Exp const Template::MAT2B = Exp("cons",
 	Exp("+",Exp("args","+",
 		Exp("+",
-			Exp("ite",bool_constrain(Exp("and",_MONO,USED,_INFL)),Exp("prj0","arg"),"0"),
-			Exp("nullable",Exp("prj1","arg"))
+			Exp("ite",bool_constrain(Exp("and",_MONO,USED,_INFL)),Exp("car","arg"),"0"),
+			Exp("nullable",Exp("cdr","arg"))
 		)),
 		_POSCONST
 	),
@@ -439,15 +439,15 @@ Exp const Template::MAT2B = Exp("tp",
 		Exp("otherwise",
 			Exp("+",Exp("args","+",
 				Exp("+",
-					Exp("nullable",Exp("prj0","arg")),
-					Exp("ite",bool_constrain(Exp("and",USED,_INFL)),Exp("prj1","arg"),"0")
+					Exp("nullable",Exp("car","arg")),
+					Exp("ite",bool_constrain(Exp("and",USED,_INFL)),Exp("cdr","arg"),"0")
 				)),
 				_POSCONST
 			)
 		)
 	)
 );
-Exp const Template::SUM_NEGSUM = Exp("tp",
+Exp const Template::SUM_NEGSUM = Exp("cons",
 	Exp("cond",
 		Exp("arity","0",_POSCONST),
 		Exp("otherwise",
@@ -455,8 +455,8 @@ Exp const Template::SUM_NEGSUM = Exp("tp",
 				Exp("+",
 					Exp("args","+",
 						Exp("+",
-							Exp("nullable",Exp("prj0","arg")),
-							Exp("nullable",Exp("prj1","arg"))
+							Exp("nullable",Exp("car","arg")),
+							Exp("nullable",Exp("cdr","arg"))
 						)
 					),
 					"var"
@@ -468,76 +468,72 @@ Exp const Template::SUM_NEGSUM = Exp("tp",
 		Exp("marked","0"),
 		Exp("otherwise",
 			Exp("+",
-				Exp("args","+",Exp("nullable",Exp("prj1","arg"))),
+				Exp("args","+",Exp("nullable",Exp("cdr","arg"))),
 				Exp("var",":constrain",Exp("<=","_","0"))
 			)
 		)
 	)
 );
-Exp const Template::IMAXSUM_NEGSUM = Exp("tp",
-	Exp("tp",
-		// coordinate 0
-		Exp("cond",
-			Exp("arity","0",_POSCONST),
-			Exp("otherwise",
-				Exp("max",
-					Exp("heuristic",
-						Exp("args","max",
-							Exp("cond",
-								Exp("index","0",// arg[0]_0? + arg[0]_1? + a[i]_0
-									Exp("+",
-										Exp("nullable",Exp("prj0","arg")),
-										Exp("nullable",Exp("prj1","arg")),
-										_CONST
-									)
-								),
-								Exp("otherwise",// (arg[i]_0 + a[i]_0)
-									Exp("nullable",
-										Exp("+",Exp("prj0","arg"),_CONST)
-									)
-								)
-							)
-						),
-						Exp("+",
-							Exp("args","+",
+Exp const Template::IMAXSUM_NEGSUM = Exp("cons",
+	Exp("cond",// coordinate 0
+		Exp("arity","0",_POSCONST),
+		Exp("otherwise",
+			Exp("max",
+				Exp("heuristic",
+					Exp("args","max",
+						Exp("cond",
+							Exp("index","0",// arg[0]_0? + arg[0]_1? + a[i]_0
 								Exp("+",
-									Exp("nullable",Exp("prj0","arg")),
-									Exp("nullable",Exp("prj1","arg"))
+									Exp("nullable",Exp("car","arg")),
+									Exp("nullable",Exp("cdr","arg")),
+									_CONST
 								)
 							),
-							_CONST
+							Exp("otherwise",// (arg[i]_0 + a[i]_0)
+								Exp("nullable",
+									Exp("+",Exp("car","arg"),_CONST)
+								)
+							)
 						)
 					),
-					"0"
-				)
+					Exp("+",
+						Exp("args","+",
+							Exp("+",
+								Exp("nullable",Exp("car","arg")),
+								Exp("nullable",Exp("cdr","arg"))
+							)
+						),
+						_CONST
+					)
+				),
+				"0"
 			)
-		),
-		// coordinate 1
-		Exp("cond",
-			Exp("marked","0"),
-			Exp("otherwise",
-				Exp("+",
-					Exp("args","+",Exp("nullable",Exp("prj1","arg"))),
-					Exp("var",":constrain",Exp("<=","_","0"))
-				)
+		)
+	),
+	Exp("cond",// coordinate 1
+		Exp("marked","0"),
+		Exp("otherwise",
+			Exp("+",
+				Exp("args","+",Exp("nullable",Exp("cdr","arg"))),
+				Exp("var",":constrain",Exp("<=","_","0"))
 			)
 		)
 	)
 );
 Exp const Template::FULL_NEG =
-	Exp{"tp",
+	Exp{"cons",
 		Exp{"+",
 			Exp{"args","+",
 				Exp{"+",
-					Exp{"nullable",Exp{"prj0","arg"}},
-					Exp{"nullable",Exp{"prj1","arg"}}
+					Exp{"nullable",Exp{"car","arg"}},
+					Exp{"nullable",Exp{"cdr","arg"}}
 				},
 			},
 			"var"
 		},
 		Exp{"+",
 			Exp{"args","+",
-				Exp{"nullable",Exp{"prj1","arg"}},
+				Exp{"nullable",Exp{"cdr","arg"}},
 			},
 			Exp{"var",":constrain",Exp{"<=","_","0"}}
 		},
@@ -565,7 +561,7 @@ void Template::test() {
 	cout << x << endl;
 	auto mat2b = Template::Deriver(MAT2B,z3,false,INIT&DEBUG);
 	mat2b.extend_sig(sig,{});
-	auto mat_intp = mat2b.derive(tuple_algebra<Poly::Range,Poly>({Poly::POS,Poly::POS}));
+	auto mat_intp = mat2b.derive(tuple_algebra<Range,Poly>({Range::POS,Range::POS}));
 	auto gx = Exp("g","x");
 	cout << "mat⟦" << gx << "⟧ = " << mat_intp(gx) << endl;
 	auto fxy = Exp("f","x","y");

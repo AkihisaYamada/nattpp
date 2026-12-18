@@ -90,7 +90,7 @@ string Reader::_read_string_literal() & {
 }
 
 void Reader::_fetch() {
-	if( _fetched.ref<None>() ) {
+	if( _fetched.gets<None>() ) {
 		for(;;) {
 			int c = _is.get();
 			_fetched_column++;
@@ -177,7 +177,7 @@ Exp Exp::of( string const& str ) {
 
 Opt<bool> Reader::reads_bool() {
 	_fetch();
-	if( auto sym = _fetched.ref<Sym>() ) {
+	if( auto sym = _fetched.gets<Sym>() ) {
 		if( sym->str == "true" ) {
 			_fetched = None();
 			return {true};

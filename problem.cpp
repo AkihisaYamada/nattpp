@@ -179,7 +179,7 @@ static void collect_dps(
 	Problem& p, Set<ruleId>& org_uses,
 	Map<ruleId,Set<ruleId>>& dp_uses
 ) {
-	auto const& [g,rs] = *r;
+	auto const& [g,rs] = r.ref();
 	auto ginfo = p.sig.gets(g);
 	if( !ginfo || ginfo->defined_by.empty() ) {// rhs is a variable or constructor
 		for( auto const& a : rs ) {// just look into arguments
@@ -232,8 +232,8 @@ void Problem::make_dps( uint8_t edge_len ) & {
 	// compute DPs
 	Set<ruleId> dps;
 	for( auto const& org : rule_ids ) {
-		auto const& [l,r,w] = *ASSERTED(rules.gets(org));
-		auto const& [f,ls] = *l;
+		auto const& [l,r,w] = rules.gets(org) | []{ DEB("lost rule"); throw Error("#fatal"); };
+		auto const& [f,ls] = l.ref();
 		auto finfo = sig.gets(f);
 		if( !finfo ) {
 			cerr << "(var-lhs " << org << ')' << endl;
@@ -264,7 +264,7 @@ static void term_use(
 	Trs::Term const& s,
 	Set<ruleId>& uses
 ) {
-	auto const& [f,ss] = *s;
+	auto const& [f,ss] = s.ref();
 	for( auto const& a : ss ) {// use subterms
 		term_use(trs,a,uses);
 	}
@@ -306,7 +306,7 @@ bool Problem::decomp_sccs() & {
 	auto dg = Graph(component.graph);
 	auto sccs = dg.sccs();
 	if( sccs.size() == 1 ) {// no decomposition was possible
-		if( auto triv = sccs[0].ref<ruleId>() ) {
+		if( auto triv = sccs[0].gets<ruleId>() ) {
 			erase_rule(*triv);
 			return true;
 		}
@@ -315,22 +315,22 @@ bool Problem::decomp_sccs() & {
 	}
 	for( uint32_t i = sccs.size(); i > 0; ) {// push_front from the last
 		i--;
-		if( auto triv = sccs[i].ref<ruleId>() ) {// trivial SCC
-			component.graph.erase(*triv);
-			erase_rule(*triv);
-		} else if( auto const& nodes = sccs[i].ref<Set<ruleId>>() ) {// nontrivial SCCs
-			auto& back = components.emplace_front();
-			for( auto const& dpind : *nodes ) {
-				auto& nexts = back.graph.emplace(dpind,Set<ruleId>{}).first;
-				dg.iter_nexts(dpind,[&]( ruleId next ){// copy edges inside SCC
-					if( dg.scc_ind(next) == i ) {
-						nexts.emplace(next);
-					}
-				});
+		sccs[i] | Cases{
+			[&]( Set<ruleId> const& nodes ){// nontrivial SCCs
+				auto& back = components.emplace_front();
+				for( auto const& dpind : nodes ) {
+					auto& nexts = back.graph.emplace(dpind,Set<ruleId>{}).first;
+					dg.iter_nexts(dpind,[&]( ruleId next ){// copy edges inside SCC
+						if( dg.scc_ind(next) == i ) {
+							nexts.emplace(next);
+						}
+					});
+				}
+			}, [&]( ruleId triv ){// trivial SCC
+				component.graph.erase(triv);
+				erase_rule(triv);
 			}
-		} else {
-			assert(false);
-		}
+		};
 	}
 	return true;
 }

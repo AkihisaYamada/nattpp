@@ -2,6 +2,106 @@
 #define TPALGEBRA_HPP
 #include"template.hpp"
 #include"poly.hpp"
+#include <concepts>
+#include <string>
+#include <type_traits>
+
+template<typename T>
+struct BTree {
+	using Pair = std::pair<BTree<T>,BTree<T>>;
+private:
+	Sum<T,Shared<Pair>> _sum;
+public:
+	template<typename U>
+		requires ( std::convertible_to<U, T> && (!std::same_as<std::remove_cvref_t<U>, T>) )
+	BTree( U&& v ) : BTree(T(std::forward<U>(v))) {}
+	BTree( T&& v ) : _sum( std::forward<T>(v) ) {}
+	BTree( BTree const& l, BTree const& r ) : _sum( Shared<Pair>::make(l,r) ) {}
+	BTree( BTree&& l, BTree&& r ) : _sum( Shared<Pair>::make(std::move(l),std::move(r)) ) {}
+	Opt<Pair const&> gets_pair() const& {
+		return _sum.template gets<Shared<Pair>>() >>= []( Shared<Pair> const& p )->Opt<Pair const&>{ return {p.ref()}; };
+	}
+	Opt<Pair&> gets_pair() & {
+		return _sum.template gets<Shared<Pair>>() >>= []( auto& p )->Opt<Pair&>{ return {p.ref()}; };
+	}
+	Opt<Pair> gets_pair() && {
+		return _sum.template gets<Shared<Pair>>() >>= []( auto const& p ){ return Opt{p.ref()}; };
+	}
+	Opt<T const&> gets_val() const& {
+		return _sum.template gets<T>();
+	}
+	Opt<T&> gets_val() & {
+		return _sum.template gets<T>();
+	}
+	Opt<T> gets_val() && {
+		return _sum.template gets<T>();
+	}
+	template<typename Fl, typename Fn>
+	requires ( std::is_invocable_v<Fl const&, T&> && std::is_invocable_v<Fn const&, BTree&, BTree&> )
+	auto operator|( Cases<Fl,Fn> const& cs ) & -> std::invoke_result_t<Fl const&,T&> {
+		using R = std::invoke_result_t<Fl const&,T&>;
+		static_assert(std::same_as<R,std::invoke_result_t<Fn const&,BTree&,BTree&>>);
+		return _sum | Cases{
+			[&]( T& v )->R{ return std::get<0>(cs.fs)(v); },
+			[&]( Shared<Pair>& p )->R{ auto& [l,r] = p.ref(); return std::get<1>(cs.fs)(l,r); }
+		};
+	}
+	template<typename Fl, typename Fn>
+	requires ( std::is_invocable_v<Fl const&, T const&> && std::is_invocable_v<Fn const&, BTree const&, BTree const&> )
+	auto operator|( Cases<Fl,Fn> const& cs ) const -> std::invoke_result_t<Fl const&,T const&> {
+		using R = std::invoke_result_t<Fl const&,T const&>;
+		static_assert(std::same_as<R,std::invoke_result_t<Fn const&,BTree const&,BTree const&>>);
+		return _sum | Cases{
+			[&]( T const& v )->R{ return std::get<0>(cs.fs)(v); },
+			[&]( Shared<Pair> const& p )->R{ auto const& [l,r] = p.ref(); return std::get<1>(cs.fs)(l,r); }
+		};
+	}
+	BTree const& car() const& {
+		return *this | Cases{
+			[]( T const& )->BTree const&{ throw Error("#tuple-algebra:car","\"not cons\""); },
+			[]( BTree const& l, BTree const& r )->BTree const&{ return l; }
+		};
+	}
+	BTree const& cdr() const& {
+		return *this | Cases{
+			[]( T const& )->BTree const&{ throw Error("#tuple-algebra:cdr","\"not cons\""); },
+			[]( BTree const& l, BTree const& r )->BTree const&{ return r; }
+		};
+	}
+	T const& ref_top() const& {
+		return *this | Cases{
+			[]( T const& v )->T const&{ return v; },
+			[]( BTree const& x, BTree const& y )->T const&{ return x.ref_top(); }
+		};
+	}
+	operator Exp() const& {
+		return *this | Cases{
+			[]( T const& v ){ return (Exp)v; },
+			[]( BTree const& x, BTree const& y ){ return Exp{"cons",x,y}; }
+		};
+	}
+	void iter( std::function<void(T&)> const& f ) & {
+		*this | Cases{
+			[&]( T& v ){ f(v); },
+			[&]( auto& x, auto& y ){ x.iter(f); y.iter(f); },
+		};
+	}
+	static BTree of( Exp const& e ) {
+		if( e.fun() == "tp" ) {
+			if( e.args().size() != 2 ) throw Error("#btree:of","\"wrong arity on tp\"",std::to_string(e.args().size()));
+			return {of(e.arg(0)),of(e.arg(1))};
+		}
+		return {T::of(e)};
+	}
+	friend std::ostream& operator<<( std::ostream& os, BTree const& t ) {
+		return t | Cases{
+			[&]( T const& v )->auto&{ return os << v; },
+			[&]( auto const& l, auto const& r )->auto&{
+				return os << "(cons " << l << ' ' << r << ')';
+			},
+		};
+	}
+};
 
 struct TupleExp {
 	std::vector<Smt::PreExp> vec;
@@ -16,93 +116,130 @@ struct TupleExp {
 };
 
 template<typename T>
-struct TupleVal {
-	std::vector<T> vec;
-	TupleVal( T&& org ) {
-		vec.emplace_back(std::move(org));
-	}
-	TupleVal( std::vector<T>&& org ) : vec(std::move(org)) {}
-
+class TupleVal : public BTree<T> {
+public:
+	using BTree<T>::BTree;
+	TupleVal( BTree<T> const& org ) : BTree<T>(org) {}
+	TupleVal( BTree<T>&& org ) : BTree<T>(std::move(org)) {}
+	using BTree<T>::operator|;
+	using Pair = BTree<T>::Pair;
 	void memoize( Smt::Solver& solver ) & {
-		for( auto& coord : vec ) {
-			coord.memoize(solver);
-		}
+		BTree<T>::iter( [&]( T& v ){ v.memoize(solver); } );
 	}
-
-	Smt::Compare order( TupleVal const& r, Smt::Solver& solver ) const {
-		size_t n = vec.size();
-		if( n == 0 ) throw Error("#tuple_algebra","\"comparing empty tuple\"");
-		if( n != r.vec.size() ) throw Error("#tuple_algebra","\"comparing wrong size\"");
-		auto const& ord0 = vec[0].order(r.vec[0],solver);
-		auto ge2 = Smt::Exp::conj( 1, n, [&]( size_t i ){ return vec[i].ge(r.vec[i]); });
-		return { ord0.ge && ge2, ord0.str };
+	Smt::Exp ge( TupleVal const& r, Smt::Solver& solver ) const try {
+		return *this | Cases{
+			[&]( T const& v ){
+				auto const& w = r.gets_val() | []{ throw 0; };
+				return v.ge(w);
+			},
+			[&]( auto const& l1, auto const& l2 ){
+				auto const& [r1,r2] = r.gets_pair() | []{ throw 1; };
+				return TupleVal(l1).ge(r1,solver) && TupleVal(l2).ge(r2,solver);
+			},
+		};
+	} catch( int ){
+		throw Error("#tuple-algebra:ge");
+	}
+	Smt::Compare order( TupleVal const& r, Smt::Solver& solver ) const try {
+		return *this | Cases{
+			[&]( T const& v ){
+				auto const& w = r.gets_val() | []{ throw 0; };
+				return v.order(w,solver);
+			},
+			[&]( auto const& l1, auto const& l2 ){
+				auto const& [r1,r2] = r.gets_pair() | []{ throw 1; };
+				auto const& ord0 = TupleVal(l1).order(r1,solver);
+				auto ge2 = TupleVal(l2).ge(r2,solver);
+				return Smt::Compare{ ord0.ge && ge2, ord0.str };
+			},
+		};
+	} catch( int ){
+		throw Error("#tuple-algebra:order");
 	}
 	Smt::Compare co_order( TupleVal const& r, Smt::Solver& solver ) const {
-		assert(false);
+		throw Error("#tuple-algebra:co_order","\"unimplemented\"");
 	}
-	Smt::Exp co_ge( TupleVal const& r ) const {
-		size_t n = vec.size();
-		if( n == 0 ) throw Error("#tuple_algebra","\"co_ge empty tuple\"");
-		if( n != r.vec.size() ) throw Error("#tuple_algebra","\"co_ge wrong size\"");
-		return Smt::Exp::disj( 0, n, [&]( size_t i ){ return vec[i].co_ge(r.vec[i]); });
+	Smt::Exp co_ge( TupleVal const& r ) const try {
+		return *this | Cases{
+			[&]( T const& v ){
+				auto const& w = r.gets_val() | []{ throw 0; };
+				return v.co_ge(w);
+			},
+			[&]( auto const& l, auto const& r ){
+				auto const& tp2 = r.gets_pair() | []{ throw 1; };
+				return TupleVal(l).co_ge(tp2.first) || TupleVal(r).co_ge(tp2.second);
+			},
+		};
+	} catch( int ){
+		throw Error("#tuple-algebra:co_ge","\"bad comparison\"");
 	}
 	Smt::Exp gt_cond( TupleVal const& r, TupleVal const& s, TupleVal const& t ) const {
 		// TODO! very restricted
-		return vec[0].gt_cond(r.vec[0],s.vec[0],t.vec[0]);
+		return BTree<T>::ref_top().gt_cond(r.ref_top(),s.ref_top(),t.ref_top());
 	}
 	Smt::PreExp gt_exp( TupleVal& y ) & {
-		return vec[0].gt_exp(y.vec[0]);
+		throw Error("#tuple-algebra:gt_exp","\"not implemented\"");
 	}
 	Smt::PreExp ge_exp( TupleVal& y ) & {
-		auto n = vec.size();
-		if( n == 0 ) throw Error("#tuple_algebra","\"ge_exp empty\"");
-		if( n != y.vec.size() ) throw Error("#tuple_algebra","\"ge_exp wrong size\"");
-		return Smt::PreExp::conj(0,n,[&]( auto i ){ return vec[i].ge_exp(y.vec[i]); });
+		throw Error("#tuple-algebra:gt_exp","\"not implemented\"");
 	}
 	Poly::VarSet const& vars() const& {
-		return vec[0].vars();// TODO: 0th component is assumed to contain all variables
-	}
-	friend std::ostream& operator<<( std::ostream& os, TupleVal const& t ) {
-		os << "(tp";
-		for( auto const& val : t.vec ) {
-			os << ' ' << val;
-		}
-		return os << ')';
+		throw Error("#tuple-algebra:vars","\"not implemented\"");
 	}
 };
 
 template<typename S, typename T>
-Algebra<Template::Sym,TupleVal<T>> tuple_algebra( std::vector<S>&& sorts ) {
-	return [sorts=std::move(sorts)]( Template::Sym const& f, std::vector<TupleVal<T>>&& args )->TupleVal<T>{
-		if( auto const& smt = f.is_smt() ) {
-			return {T(*smt)};
+TupleVal<T> tuple_var( std::string const& name, BTree<S> const& sort, unsigned& i ) {
+	return sort | Cases{
+		[&]( S const& s ){
+			TupleVal<T> ret = { typename T::Var( name + "_" + std::to_string(i), s ) };
+			i++;
+			return ret;
+		},
+		[&]( BTree<S> const& l, BTree<S> const& r ){
+			auto lv = tuple_var<S,T>(name,l,i);
+			auto rv = tuple_var<S,T>(name,r,i);
+			return TupleVal<T>{lv,rv};
 		}
-		if( auto const& sym = f.is_fun() ) {
-			if( int i = sym->name == "prj0" ? 0 : sym->name == "prj1" ? 1 : sym->name == "prj2" ? 2 : -1; i >= 0 ) {
-				if( args.size() != 1 ) throw Error("#tuple-algebra","\"too many arguments\"",sym->name,std::to_string(args.size()));
-				auto&& arg = args[0];
-				if( arg.vec.size() <= i ) throw Error("#tuple-algebra","\"bad projection index\"");
-				return {T(arg.vec[i])};
-			}
-			auto vec = std::vector<T>();
-			for( auto&& arg : args ) {
-				for( auto&& val : arg.vec ) {
-					vec.push_back(std::move(val));
+	};
+}
+
+template<typename S, typename T>
+Algebra<Template::Sym,TupleVal<T>> tuple_algebra( BTree<S>&& sort ) {
+	return [sort=std::move(sort)]( Template::Sym const& f, std::vector<TupleVal<T>>&& args ){
+		return f.ref() | Cases{
+			[&]( std::string const& var )->TupleVal<T> {
+				unsigned i = 0;
+				return tuple_var<S,T>(var,sort,i);
+			},
+			[&]( Template::Fun const& fun )->TupleVal<T> {
+				auto check_arity = [&]( uint8_t ar ){
+					if( args.size() != ar ) throw Error("#tuple-algebra","\"too many arguments\"",fun.name,std::to_string(args.size()));
+				};
+				if( fun.name == "car" ) {
+					check_arity(1);
+					return args[0].car();
 				}
+				if( fun.name == "cdr" ) {
+					check_arity(1);
+					return args[0].cdr();
+				}
+				if( fun.name == "cons" ) {
+					check_arity(2);
+					return {std::move(args[0]),std::move(args[1])};
+				}
+				auto vec = std::vector<T>();
+				for( auto&& arg : args ) {
+					vec.push_back( std::move( arg.gets_val() | [&]{
+						throw Error("#tuple-algebra","\"applying function on non-values\"",fun.name);
+					} ) );
+				}
+				return TupleVal<T>(T::ALGEBRA(fun,std::move(vec)));
+			},
+			[&]( Smt::PreExp const& smt )->TupleVal<T>{
+				return {T(smt)};
 			}
-			if( sym->name == "tp" ) {
-				return TupleVal<T>(std::move(vec));
-			}
-			return TupleVal<T>(T::ALGEBRA(*sym,std::move(vec)));
-		}
-		if( auto const& var = f.is_var() ) {
-			auto vec = std::vector<T>();
-			for( int i = 0; i < sorts.size(); i++ ) {
-				vec.emplace_back( typename T::Var( *var + "_" + std::to_string(i), sorts[i] ) );
-			}
-			return TupleVal<T>(std::move(vec));
-		}
-		assert(false);
+		};
 	};
 }
 

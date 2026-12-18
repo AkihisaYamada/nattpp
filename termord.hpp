@@ -334,8 +334,8 @@ public:
 		return si.co_ge(ti);
 	}
 	Smt::Exp gt_if( Exp const& l, Exp const& r, Exp const& t ) override {
-		auto const& [f,rs] = *r;
-		auto const& [g,ts] = *t;
+		auto const& [f,rs] = r.ref();
+		auto const& [g,ts] = t.ref();
 		if( f != g || rs.size() != ts.size() ) {
 assert(false);
 			return true;// edge is trivially infeasible
@@ -392,9 +392,9 @@ struct PathOrder final : MemoizedTermOrder {
 	public:
 		Status( Straight const& ) : _sum(Straight()) {}
 		Status( Mapped b ) : _sum(b) {}
-		bool is_straight() { return (bool)_sum.ref<Straight>(); }
+		bool is_straight() { return (bool)_sum.gets<Straight>(); }
 		Opt<Mapped> mapped() {
-			return _sum.ref<Mapped>();
+			return _sum.gets<Mapped>();
 		}
 	};
 	using StatusFun = std::function<Status( std::string const&, Trs::Rank const& )>;

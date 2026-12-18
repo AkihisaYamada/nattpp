@@ -379,12 +379,12 @@ int main( int argc, char* argv[] ) try {
 				if( print_steps ) *prf << "; trying superterm criterion..." << endl;
 				vector<pair<ruleId,Set<ruleId>>> rem_edges;
 				for( auto& [i,js] : dg ) {
-					auto const& [l,r,w] = *ASSERTED(p.rules.gets(i));
-					auto const& [f,rs] = *r;
+					auto const& [l,r,w] = p.rules.gets(i) | []{ DEB("lost rule"); throw Error("#fatal"); };
+					auto const& [f,rs] = r.ref();
 					auto n = rs.size();
 					Set<ruleId> node;
 					for( auto j = js.begin(); j != js.end(); ) {
-						auto const& [g,ts] = *p.get_renamed_lhs(*j);
+						auto const& [g,ts] = p.get_renamed_lhs(*j).ref();
 						if( f == g && ts.size() == n &&
 							exists( 0, n, [&]( auto k ){ return rs[k].subterm(ts[k]); } )
 						) {

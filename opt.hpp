@@ -7,6 +7,15 @@
 #include<cassert>
 #include <type_traits>
 
+/** @brief syntax for case splitting */
+template<class... Fs>
+struct Cases {
+    std::tuple<Fs...> fs;
+    constexpr explicit Cases(Fs... f) : fs(std::move(f)...) {}
+};
+template <class... Fs>
+Cases(Fs...) -> Cases<Fs...>;
+
 /**
  * @brief A wrapper for std::optional.
  */
@@ -22,8 +31,7 @@ public:
 	Opt( T&& org ) : _opt(std::move(org)) {}
 	Opt( T const& org ) : _opt(org) {}
 	template<typename S>
-		requires std::is_constructible_v<T,S>
-	Opt( Opt<S> const& other ) {
+	Opt( Opt<S> const& other ) requires( std::is_constructible_v<T,S> ) {
 		if( other ) _opt = {*other};
 	}
 	/**
@@ -69,7 +77,7 @@ public:
 	}
 	/** @brief Copies the contained or computed value. */
 	template<typename F>
-	T operator|( F&& def ) && requires (
+	T operator|( F&& def ) && requires(
 		std::invocable<F> && std::convertible_to<std::invoke_result_t<F>,T>
 	) {
 		if(_opt) return *_opt;
@@ -77,15 +85,23 @@ public:
 	}
 	/** @brief Copies the contained or computed value. */
 	template<typename F>
-	T operator|( F&& def ) const& requires (
+	T operator|( F&& def ) const& requires(
 		std::invocable<F> && std::convertible_to<std::invoke_result_t<F>,T>
+	) {
+		if(_opt) return *_opt;
+		return std::forward<F>(def)();
+	}
+	/** @brief Refers to the contained or computed reference. */
+	template<typename F>
+	T const& operator|( F&& def ) const& requires(
+		std::invocable<F> && std::same_as<std::invoke_result_t<F>,T&>
 	) {
 		if(_opt) return *_opt;
 		return std::forward<F>(def)();
 	}
 	/** @brief Modifies the contained or computed reference. */
 	template<typename F>
-	T& operator|( F&& def ) const& requires (
+	T& operator|( F&& def ) & requires(
 		std::invocable<F> && std::same_as<std::invoke_result_t<F>,T&>
 	) {
 		if(_opt) return *_opt;
@@ -93,8 +109,17 @@ public:
 	}
 	/** @brief Copies the contained value or execute failure process. */
 	template<typename F>
-	T operator|( F&& def ) && requires (
+	T operator|( F&& def ) && requires(
 		std::invocable<F> && std::same_as<std::invoke_result_t<F>,void>
+	) {
+		if(_opt) return *_opt;
+		std::forward<F>(def)();
+		std::terminate();
+	}
+	/** @brief Refers to the contained value or execute failure process. */
+	template<typename F>
+	T const& operator|( F&& def ) const& requires(
+		!std::is_const_v<T> && std::invocable<F> && std::same_as<std::invoke_result_t<F>,void>
 	) {
 		if(_opt) return *_opt;
 		std::forward<F>(def)();
@@ -102,9 +127,8 @@ public:
 	}
 	/** @brief Modifies the contained value or execute failure process. */
 	template<typename F>
-	T& operator|( F&& def ) const& requires (
-		!std::is_const_v<T> &&
-		std::invocable<F> && std::same_as<std::invoke_result_t<F>,void>
+	T& operator|( F&& def ) & requires(
+		!std::is_const_v<T> && std::invocable<F> && std::same_as<std::invoke_result_t<F>,void>
 	) {
 		if(_opt) return *_opt;
 		std::forward<F>(def)();
@@ -145,19 +169,27 @@ public:
 	operator Opt<U const&>() const& {
 		return Opt<U const&>( _opt ? &*_opt : nullptr );
 	}
-	template<typename U> requires std::is_convertible_v<T,U>
-	operator Opt<U&>() & {
+	template<typename U>
+	operator Opt<U&>() & requires( std::is_convertible_v<T,U> ) {
 		return Opt<U&>( _opt ? &*_opt : nullptr );
 	}
 	template<class... Args>
-		requires std::is_constructible_v<T,Args...>
-	static Opt make( Args&&... args ) {
+	static Opt make( Args&&... args ) requires( std::is_constructible_v<T,Args...> ) {
 		return Opt(std::in_place,std::forward<Args>(args)...);
 	}
 	template<class... Args>
-		requires std::is_constructible_v<T,Args...>
-	T& emplace( Args&&... args ) & {
+	T& emplace( Args&&... args ) & requires( std::is_constructible_v<T,Args...> ) {
 		return _opt.emplace(std::forward<Args>(args)...);
+	}
+	template <class F, class G>
+	constexpr auto operator|( Cases<F,G>const& c ) const&
+		-> std::common_type_t<std::invoke_result_t<F const&,T const&>, std::invoke_result_t<G const&>> {
+		return _opt ? std::get<0>(c.fs)(*_opt) : std::get<1>(c.fs)();
+	}
+	template <class F, class G>
+	constexpr auto operator|( Cases<F,G>const& c ) &&
+		-> std::common_type_t<std::invoke_result_t<F const&,T const&>, std::invoke_result_t<G const&>> {
+		return _opt ? std::get<0>(c.fs)(*std::move(_opt)) : std::get<1>(c.fs)();
 	}
 };
 
@@ -202,24 +234,43 @@ public:
 		return *this && **this == other;
 	}
 	/** @brief Returns the const reference to the value or given default. */
-	T const& value_or( T const& def ) const {
+	T const& value_or( T const& def ) const& {
 		if(_ptr) return *_ptr;
 		return def;
 	}
 	/** @brief Returns the reference to the value or given default. */
-	T& value_or( T& def ) const requires( !std::is_const_v<T> ) {
+	T& value_or( T& def ) & requires( !std::is_const_v<T> ) {
 		if(_ptr) return *_ptr;
 		return def;
 	}
 	/** @brief Returns a copy of the value or moves the given default. */
-	T value_or( T&& def ) const {
+	T value_or( T&& def ) && {
 		if(_ptr) return *_ptr;
 		return std::move(def);
 	}
+	/** @brief Copies the contained or computed reference. */
+	template<typename F>
+	T operator|( F&& def ) const& requires (
+		std::invocable<F> &&
+		( std::is_const_v<T> || !std::same_as<std::invoke_result_t<F>,T&> ) &&
+		std::convertible_to<std::invoke_result_t<F>,T>
+	) {
+		if(_ptr) return *_ptr;
+		return std::forward<F>(def)();
+	}
 	/** @brief Modifies the contained or computed reference. */
 	template<typename F>
-	T& operator|( F&& def ) const requires (
-		std::invocable<F> && std::convertible_to<std::invoke_result_t<F>,T&>
+	T& operator|( F&& def ) const& requires (
+		!std::is_const_v<T> &&
+		std::invocable<F> && std::same_as<std::invoke_result_t<F>,T&>
+	) {
+		if(_ptr) return *_ptr;
+		return std::forward<F>(def)();
+	}
+	/** @brief References the contained or computed reference. */
+	template<typename F>
+	T const& operator|( F&& def ) const& requires (
+		std::invocable<F> && std::same_as<std::invoke_result_t<F>,T const&>
 	) {
 		if(_ptr) return *_ptr;
 		return std::forward<F>(def)();
@@ -249,5 +300,6 @@ template<typename T, typename U>
 bool operator==( Opt<T> const& x, Opt<U> const& y ) {
 	return x ? y && *x == *y : !y;
 }
+
 
 #endif

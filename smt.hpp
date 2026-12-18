@@ -65,10 +65,10 @@ public:
 	public:
 		Val( int64_t i ) : _sum(i) {}
 		Val( Rat r ) : _sum(r) {}
-		Opt<int64_t const&> is_int() const& { return _sum.ref<int64_t>(); }
-		Opt<int64_t&> is_int()& { return _sum.ref<int64_t>(); }
-		Opt<Rat const&> is_rat() const& { return _sum.ref<Rat>(); }
-		Opt<Rat&> is_rat()& { return _sum.ref<Rat>(); }
+		Opt<int64_t const&> is_int() const& { return _sum.gets<int64_t>(); }
+		Opt<int64_t&> is_int()& { return _sum.gets<int64_t>(); }
+		Opt<Rat const&> is_rat() const& { return _sum.gets<Rat>(); }
+		Opt<Rat&> is_rat()& { return _sum.gets<Rat>(); }
 		friend bool operator==( Val const& x, Val const& y ) {
 			if( auto const& xi = x.is_int() ) {
 				if( auto const& yi = y.is_int() ) {
@@ -102,20 +102,20 @@ public:
 			assert(false);
 		}
 		friend Val& operator+=( Val& x, Val const& y ) {
-			if( auto xi = x._sum.ref<int64_t>() ) {
-				if( auto yi = y._sum.ref<int64_t>() ) {
+			if( auto xi = x._sum.gets<int64_t>() ) {
+				if( auto yi = y._sum.gets<int64_t>() ) {
 					*xi += *yi;
 					return x;
 				}
-				if( auto yr = y._sum.ref<Rat>() ) {
+				if( auto yr = y._sum.gets<Rat>() ) {
 					return x = *xi + *yr;
 				}
-			} else if( auto xr = x._sum.ref<Rat>() ) {
-				if( auto yi = y._sum.ref<int64_t>() ) {
+			} else if( auto xr = x._sum.gets<Rat>() ) {
+				if( auto yi = y._sum.gets<int64_t>() ) {
 					*xr += *yi;
 					return x;
 				}
-				if( auto yr = y._sum.ref<Rat>() ) {
+				if( auto yr = y._sum.gets<Rat>() ) {
 					*xr += *yr;
 					return x;
 				}
@@ -126,20 +126,20 @@ public:
 			return x+=y;
 		}
 		friend Val& operator*=( Val& x, Val const& y ) {
-			if( auto xi = x._sum.ref<int64_t>() ) {
-				if( auto yi = y._sum.ref<int64_t>() ) {
+			if( auto xi = x._sum.gets<int64_t>() ) {
+				if( auto yi = y._sum.gets<int64_t>() ) {
 					*xi *= *yi;
 					return x;
 				}
-				if( auto yr = y._sum.ref<Rat>() ) {
+				if( auto yr = y._sum.gets<Rat>() ) {
 					return x = *xi * *yr;
 				}
-			} else if( auto xr = x._sum.ref<Rat>() ) {
-				if( auto yi = y._sum.ref<int64_t>() ) {
+			} else if( auto xr = x._sum.gets<Rat>() ) {
+				if( auto yi = y._sum.gets<int64_t>() ) {
 					*xr *= *yi;
 					return x;
 				}
-				if( auto yr = y._sum.ref<Rat>() ) {
+				if( auto yr = y._sum.gets<Rat>() ) {
 					*xr *= *yr;
 					return x;
 				}
@@ -157,9 +157,9 @@ public:
 		Sort( BaseSort const& base ) : _un(base) {}
 		Sort( Sort const& x, Sort const& y );
 		Opt<BaseSort const&> base() const & {
-			return _un.ref<BaseSort>();
+			return _un.gets<BaseSort>();
 		}
-		OptRef<_Cons> cons() const &;
+		OptShared<_Cons> cons() const &;
 		static Sort of( ::Exp const& x );
 	};
 
@@ -212,7 +212,7 @@ public:
 		Exp( Term<Fun> const& term ) : _term(term) {}
 		Exp( char const* str ) : _term(str) {}
 		friend std::ostream& operator<<( std::ostream& os, Smt::Exp const& e ) {
-			return os << (Term<Smt::Fun>)e;
+			return os << e._term;
 		}
 	public:
 		Exp( Exp const& ) = default;
@@ -256,12 +256,12 @@ public:
 		bool operator!=( Exp const& other ) const {
 			return _term != other._term;
 		}
-		Opt<std::string> is_app() && { return std::move(_term).fun().ref<std::string>(); }
-		Opt<std::string const&> is_app() const& { return _term.fun().ref<std::string>(); }
-		Opt<Val> is_val() && { return std::move(_term).fun().ref<Val>(); }
-		Opt<Val const&> is_val() const & { return _term.fun().ref<Val>(); }
+		Opt<std::string> is_app() && { return std::move(_term).fun().gets<std::string>(); }
+		Opt<std::string const&> is_app() const& { return _term.fun().gets<std::string>(); }
+		Opt<Val> is_val() && { return std::move(_term).fun().gets<Val>(); }
+		Opt<Val const&> is_val() const & { return _term.fun().gets<Val>(); }
 		Opt<bool> is_bool() const & {
-			if( auto str = _term.fun().ref<std::string>() ) {
+			if( auto str = _term.fun().gets<std::string>() ) {
 				if( *str == "true" ) return {true};
 				if( *str == "false" ) return {false};
 			}
@@ -379,34 +379,34 @@ public:
 			return PreExp(std::move(x),body);
 		}
 		Opt<Exp> is_post() && {
-			return std::move(_un).ref<Exp>();
+			return std::move(_un).gets<Exp>();
 		}
 		Opt<Exp const&> is_post() const& {
-			return _un.ref<Exp>();
+			return _un.gets<Exp>();
 		}
-		OptRef<App> is_app() && {
-			return std::move(_un).ref<Shared<App>>() >>= []( auto ref )->OptRef<App>{ return ref; };
+		OptShared<App> is_app() && {
+			return std::move(_un).gets<Shared<App>>() >>= []( auto ref )->OptShared<App>{ return ref; };
 		}
 		Opt<App const&> is_app() const& {
-			return _un.ref<Shared<App>>() >>= []( auto ref )->Opt<App const&>{ return {*ref}; };
+			return _un.gets<Shared<App>>() >>= []( auto ref )->Opt<App const&>{ return {ref.ref()}; };
 		}
-		OptRef<Let> is_let() && {
-			return std::move(_un).ref<Shared<Let>>() >>= []( auto ref )->OptRef<Let>{ return ref; };
+		OptShared<Let> is_let() && {
+			return std::move(_un).gets<Shared<Let>>() >>= []( auto ref )->OptShared<Let>{ return ref; };
 		}
 		Opt<Let const&> is_let() const& {
-			return _un.ref<Shared<Let>>() >>= []( auto ref )->Opt<Let const&>{ return {*ref}; };
+			return _un.gets<Shared<Let>>() >>= []( auto ref )->Opt<Let const&>{ return {ref.ref()}; };
 		}
 		Opt<Lazy> is_lazy() && {
-			return {std::move(_un).ref<Lazy>()};
+			return {std::move(_un).gets<Lazy>()};
 		}
 		Opt<Lazy const&> is_lazy() const& {
-			return _un.ref<Lazy>();
+			return _un.gets<Lazy>();
 		}
-		OptRef<_PreForAll> is_forall() && {
-			return std::move(_un).ref<Shared<_PreForAll>>() >>= []( auto ref )->OptRef<_PreForAll>{ return ref; };
+		OptShared<_PreForAll> is_forall() && {
+			return std::move(_un).gets<Shared<_PreForAll>>() >>= []( auto ref )->OptShared<_PreForAll>{ return ref; };
 		}
 		Opt<_PreForAll const&> is_forall() const& {
-			return _un.ref<Shared<_PreForAll>>() >>= []( auto ref )->Opt<_PreForAll const&>{ return {*ref}; };
+			return _un.gets<Shared<_PreForAll>>() >>= []( auto ref )->Opt<_PreForAll const&>{ return {ref.ref()}; };
 		}
 		::Exp exp() const;
 		Exp as_post() && {
@@ -472,13 +472,13 @@ public:
 			return PreExp(CONS,{*this,y});
 		}
 		friend inline bool operator==( Smt::PreExp const& x, Smt::Exp const& y ) {
-			if( auto const& o = x._un.ref<Exp>() ) {
+			if( auto const& o = x._un.gets<Exp>() ) {
 				return *o == y;
 			}
 			return false;
 		}
 		friend inline bool operator==( Smt::Exp const& x, Smt::PreExp const& y ) {
-			if( auto const& o = y._un.ref<Exp>() ) {
+			if( auto const& o = y._un.gets<Exp>() ) {
 				return x == *o;
 			}
 			return false;
@@ -621,8 +621,8 @@ struct Smt::Sort::_Cons {
 	Sort first, second;
 };
 inline Smt::Sort::Sort( Sort const& x, Sort const& y ) : _un(Shared<_Cons>::make(x,y)) {}
-inline OptRef<Smt::Sort::_Cons> Smt::Sort::cons() const & {
-	return _un.ref<Shared<_Cons>>() >>= [](auto ref)->OptRef<_Cons>{ return {ref}; };
+inline OptShared<Smt::Sort::_Cons> Smt::Sort::cons() const & {
+	return _un.gets<Shared<_Cons>>() >>= [](auto ref)->OptShared<_Cons>{ return {ref}; };
 }
 inline Smt::Compare Smt::Exp::order( Smt::Exp const& y ) const {
 	if( *this == y ) return { true, false };
@@ -687,10 +687,10 @@ inline std::ostream& operator<<( std::ostream& os, Smt::Compare const& c ) {
 }
 
 inline std::ostream& operator<<( std::ostream& os, Sum<std::string,Smt::Exp> const& sum ){
-	if( auto const& o = sum.ref<std::string>() ) {
+	if( auto const& o = sum.gets<std::string>() ) {
 		return os << *o;
 	}
-	return os << *sum.ref<Smt::Exp>();
+	return os << *sum.gets<Smt::Exp>();
 }
 
 #endif

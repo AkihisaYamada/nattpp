@@ -77,13 +77,13 @@ private:
 	_Map _map;
 	template<typename T>
 	static T _intp_inner( Algebra<G,T> const& org, ArgTerm<G> const& e, std::vector<T> const& vs ) {
-		auto const& [ifun,args] = *e;
-		if( auto i = ifun.template ref<Arg>() ) {// placeholder for applied variable arguments
+		auto const& [ifun,args] = e.ref();
+		if( auto i = ifun.template gets<Arg>() ) {// placeholder for applied variable arguments
 			assert( args.empty() );
 			if( i->pos() >= vs.size() ) throw Error("#deriver:too-few-arguments");
 			return vs[i->pos()];
 		}
-		if( auto fun = ifun.template ref<G>() ) {
+		if( auto fun = ifun.template gets<G>() ) {
 			std::vector<T> vargs;
 			for( auto const& arg : args ) {
 				vargs.push_back(_intp_inner(org,arg,vs));
@@ -151,13 +151,10 @@ public:
 
 template<typename F>
 std::ostream& operator<<( std::ostream& os, Sum<F,Arg> const& df ) {
-	if( auto const& f = df.template ref<F>() ) {
-		return os << *f;
-	}
-	if( auto const& a = df.template ref<Arg>() ) {
-		return os << "(arg " << a->pos() << ')';
-	}
-	assert(false);
+	return df | Cases{
+		[&]( F const& f )->auto&{ return os << f; },
+		[&]( Arg const& a )->auto&{ return os << "(arg " << a.pos() << ')'; }
+	};
 }
 
 template<typename F, typename G>

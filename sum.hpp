@@ -4,6 +4,8 @@
 #include<variant>
 #include "opt.hpp"
 
+#define ASSERTED(p) ([&](auto&& x)->decltype(auto){ assert(x); return static_cast<decltype(x)>(x); }(p))
+
 /**
  * @brief Wrapper for std::variant.
  * 
@@ -11,6 +13,7 @@
  */
 template<typename... Ts>
 class Sum {
+//	static_assert( (std::is_nothrow_move_constructible_v<Ts> && ...) );// "valueless" state is impossible
 	std::variant<Ts...> _un;
 public:
 	Sum() {}
@@ -22,23 +25,23 @@ public:
 		_un(x,std::forward<Args>(args)...)
 		{}
 	template<std::size_t n>
-	Opt<std::variant_alternative_t<n,std::variant<Ts...>> const&> ref() const& {
+	Opt<std::variant_alternative_t<n,std::variant<Ts...>> const&> gets() const& {
 		if( auto p = std::get_if<n>(&_un) ) {
-			return *p;
+			return {*p};
 		}
 		return {};
 	}
 	template<std::size_t n>
-	Opt<std::variant_alternative_t<n,std::variant<Ts...>>&> ref() & {
+	Opt<std::variant_alternative_t<n,std::variant<Ts...>>&> gets() & {
 		if( auto p = std::get_if<n>(&_un) ) {
-			return *p;
+			return {*p};
 		}
 		return {};
 	}
 	template<std::size_t n>
-	Opt<std::variant_alternative_t<n,std::variant<Ts...>>> ref() && {
+	Opt<std::variant_alternative_t<n,std::variant<Ts...>>> gets() && {
 		if( auto p = std::get_if<n>(&_un) ) {
-			return *p;
+			return {std::move(*p)};
 		}
 		return {};
 	}
@@ -49,33 +52,89 @@ public:
 	 * @return Opt<T const&> 
 	 */
 	template<typename T>
-	Opt<T const&> ref() const & {
+	Opt<T const&> gets() const & {
 		if( auto p = std::get_if<T>(&_un) ) {
-			return *p;
+			return {*p};
 		}
 		return {};
 	}
 	template<typename T>
-	Opt<T&> ref() & {
+	Opt<T&> gets() & {
 		if( auto p = std::get_if<T>(&_un) ) {
-			return *p;
+			return {*p};
 		}
 		return {};
 	}
 	template<typename T>
-	Opt<T> ref() && {
+	Opt<T> gets() && {
 		if( auto p = std::get_if<T>(&_un) ) {
-			return *p;
+			return {*p};
 		}
 		return {};
 	}
-	template<typename... Ss>
-	friend bool operator==( Sum<Ss...> const& l, Sum<Ss...> const& r );
+	/** @brief required access */
+	template<std::size_t n>
+	std::variant_alternative_t<n,std::variant<Ts...>> const& get() const& {
+		return *ASSERTED(gets<n>());
+	}
+	template<std::size_t n>
+	std::variant_alternative_t<n,std::variant<Ts...>>& get() & {
+		return *ASSERTED(gets<n>());
+	}
+	template<std::size_t n>
+	std::variant_alternative_t<n,std::variant<Ts...>> get() && {
+		return *ASSERTED(gets<n>());
+	}
+	template<typename T>
+	T const& get() const & {
+		return *ASSERTED(gets<T>());
+	}
+	template<typename T>
+	T& get() & {
+		return *ASSERTED(gets<T>());
+	}
+	template<typename T>
+	T get() && {
+		return *ASSERTED(gets<T>());
+	}
+	friend bool operator==( Sum const& x, Sum const& y ) {
+		return x._un == y._un;
+	}
+	friend bool operator<( Sum const& x, Sum const& y ) {
+		return x._un < y._un;
+	}
+	template<typename... Fs>
+	requires ( sizeof...(Fs) == sizeof...(Ts) && ( std::is_invocable_v<Fs const&, Ts const&> && ... ) )
+	constexpr auto operator|( Cases<Fs...> const& cs ) const
+		-> std::common_reference_t< std::invoke_result_t<Fs const&, Ts const&>... >
+	{	using R  = std::common_reference_t< std::invoke_result_t< Fs const&, Ts const& >... >;
+		using C  = Cases<Fs...>;
+		using Fn = R (*)( std::variant<Ts...> const&, C const& );
+		return [&]<std::size_t... Is>( std::index_sequence<Is...> ) -> R {
+			constexpr Fn table[] = {
+				+[]( std::variant<Ts...> const& u, C const& c ) -> R {
+					return std::invoke( std::get<Is>( c.fs ), std::get<Is>( u ) );
+				}...
+			};
+			return table[ _un.index() ]( _un, cs );
+		}( std::index_sequence_for<Fs...>{} );
+	}
+	template<typename... Fs>
+	requires ( sizeof...(Fs) == sizeof...(Ts) && ( std::is_invocable_v<Fs const&, Ts&> && ... ) )
+	constexpr auto operator|( Cases<Fs...> const& cs ) &
+		-> std::common_reference_t< std::invoke_result_t<Fs const&, Ts&>... >
+	{	using R  = std::common_reference_t< std::invoke_result_t< Fs const&, Ts& >... >;
+		using C  = Cases<Fs...>;
+		using Fn = R (*)( std::variant<Ts...>&, C const& );
+		return [&]<std::size_t... Is>( std::index_sequence<Is...> ) -> R {
+			constexpr Fn table[] = {
+				+[]( std::variant<Ts...>& u, C const& c ) -> R {
+					return std::invoke( std::get<Is>( c.fs ), std::get<Is>( u ) );
+				}...
+			};
+			return table[ _un.index() ]( _un, cs );
+		}( std::index_sequence_for<Fs...>{} );
+	}
 };
-
-template<typename... Ts>
-bool operator==( Sum<Ts...> const& l, Sum<Ts...> const& r ) {
-	return l._un == r._un;
-}
 
 #endif

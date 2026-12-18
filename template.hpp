@@ -19,14 +19,16 @@ struct Template {
 		template<typename... Args>
 			requires std::is_constructible_v<_Sum,Args...>
 		Sym( Args&&... args ) : _sum(std::forward<Args>(args)...) {}
+		_Sum const& ref() const& { return _sum; }
+		_Sum ref() && { return std::move(_sum); }
 		Opt<std::string const&> is_var() const& {
-			return _sum.ref<std::string>();
+			return _sum.gets<std::string>();
 		}
 		Opt<Fun const&> is_fun() const& {
-			return _sum.ref<Fun>();
+			return _sum.gets<Fun>();
 		}
 		Opt<Smt::PreExp const&> is_smt() const& {
-			return _sum.ref<Smt::PreExp>();
+			return _sum.gets<Smt::PreExp>();
 		}
 	};
 	struct Deriver : ::Deriver<std::string,Sym> {

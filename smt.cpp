@@ -67,16 +67,16 @@ ostream& operator<<( ostream& os, Smt::Sort const& e ) {
 		return os << *base;
 	}
 	if( auto cons = e.cons() ) {
-		auto const& [e1,e2] = *cons;
+		auto const& [e1,e2] = cons.get();
 		return os << "(cons " << e1 << ' ' << e2 << ')';
 	}
 	assert(false);
 }
 std::ostream& operator<<( std::ostream& os, Smt::Fun const& f ) {
-	if( auto str = f.ref<string>() ) {
+	if( auto str = f.gets<string>() ) {
 		return os << *str;
 	}
-	if( auto i = f.ref<Smt::Val>() ) {
+	if( auto i = f.gets<Smt::Val>() ) {
 		return os << *i;
 	}
 	assert(false);
@@ -118,10 +118,10 @@ string to_string( Smt::Val const& val ) {
 	assert(false);
 }
 string to_string( Smt::Fun const& fun ) {
-	if( auto v = fun.ref<Smt::Val>() ) {
+	if( auto v = fun.gets<Smt::Val>() ) {
 		return to_string(*v);
 	}
-	if( auto s = fun.ref<string>() ) {
+	if( auto s = fun.gets<string>() ) {
 		return *s;
 	}
 	assert(false);
@@ -365,16 +365,16 @@ Opt<std::tuple<Smt::Exp,Smt::Exp,Smt::Exp>> Smt::Exp::is_ite() const & {
 Smt::PreExp operator+( Smt::PreExp const& x, Smt::PreExp const& y ) {
 	auto yapp = y.is_app();
 	auto yp = y.is_post();
-	if( auto xp = x._un.ref<Smt::Exp>() ) {
+	if( auto xp = x._un.gets<Smt::Exp>() ) {
 		if( *xp == 0 ) {
 			return y;
 		}
 		if( yp ) {
 			return *xp + *yp;
 		}
-	} else if( auto xapp = x._un.ref<Shared<Smt::PreExp::App>>() ) {
-		if( (**xapp).fun == Smt::ADD ) {
-			auto args = (**xapp).args;
+	} else if( auto xapp = x._un.gets<Shared<Smt::PreExp::App>>() ) {
+		if( xapp->ref().fun == Smt::ADD ) {
+			auto args = xapp->ref().args;
 			if( yapp && yapp->fun == Smt::ADD ) {
 				for( auto const& yarg : yapp->args ) {
 					args.emplace_back(yarg);
@@ -795,7 +795,7 @@ Smt::Exp Smt::Solver::let( Sort const& sort, Exp const& val ) & {
 		return val;
 	}
 	if( auto const& cons = sort.cons() ) {
-		auto const& [sort1,sort2] = *cons;
+		auto const& [sort1,sort2] = cons.get();
 		assert( vfun == CONS );
 		auto const& v1 = let(sort1,vargs[0]);
 		auto const& v2 = let(sort2,vargs[1]);

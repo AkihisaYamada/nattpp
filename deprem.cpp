@@ -40,18 +40,18 @@ static std::pair<Set<ruleId>,Smt::Exp> _contain_usables( UsableRuleOrder& order,
 	Set<ruleId> usables;// collect potential usable rules
 	Smt::Exp ret = true;
 	for( auto const& [i,js] : p.components.front().graph ) {
-		if( auto const& us = p.dp_use_map.gets(i) ) {
-			for( auto const& u : **us ) {
+		p.dp_use_map.gets(i) >>= [&]( auto const& us ){
+			for( auto const& u : us.ref() ) {
 				usables.emplace(u);
 			}
-		}
+		};
 	}
 	for( auto const& i : usables ) {
-		if( auto const& rule = p.rules.gets(i) ) {
-			auto const& [l,r,w] = *rule;
+		p.rules.gets(i) >>= [&]( auto const& rule ){
+			auto const& [l,r,w] = rule;
 			auto const& [ge,str] = order.rule_order(i,l,r);
 			ret = ret && ( order.rule_used(i) >>= ge );// if the rule is used, then it should be weakly oriented
-		}
+		};
 	}
 	return {usables,ret};
 }

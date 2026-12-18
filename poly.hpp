@@ -10,12 +10,39 @@ struct MPoly;
 std::ostream& operator<<( std::ostream& os, Poly const& p );
 std::ostream& operator<<( std::ostream& os, MPoly const& p );
 
+struct Range {
+	enum Value { NONE, POS, NEG, FULL };
+	Value val;
+	constexpr Range( Value val ) : val(val) {}
+	constexpr operator Value() const { return val; }
+	static Range of( std::string const& );
+	static Range of( Exp const& );
+	Range operator*( Range r2 ) const {
+		switch(val) {
+		case Range::NONE:
+			return r2;
+		case Range::POS:
+			switch(r2) {
+			case Range::NONE: case Range::POS: return Range::POS;
+			case Range::NEG: return Range::NEG;
+			default: return Range::FULL;
+			}
+		case Range::NEG:
+			switch(r2) {
+			case Range::NONE: case Range::POS: return Range::NEG;
+			case Range::NEG: return Range::POS;
+			default: return Range::FULL;
+			}
+		default:
+			return Range::FULL;
+		}
+	}
+};
+
 struct Poly {
 	struct Error : ::Error {
 		using ::Error::Error;
 	};
-	enum Range { NONE, POS, NEG, FULL };
-	static Range range_of( std::string const& );
 	struct Add {};
 	static Add constexpr ADD = {};
 	struct Mul {};
@@ -27,26 +54,6 @@ struct Poly {
 		Var( Var const& other ) = default;
 	};
 	using Sig = Sum<Add,Mul,Cond,Smt::PreExp,Var>;
-	static Range range_mult( Range r1, Range r2 ) {
-		switch(r1) {
-		case NONE:
-			return r2;
-		case POS:
-			switch(r2) {
-			case NONE: case POS: return POS;
-			case NEG: return NEG;
-			default: return FULL;
-			}
-		case NEG:
-			switch(r2) {
-			case NONE: case POS: return NEG;
-			case NEG: return POS;
-			default: return FULL;
-			}
-		default:
-			return FULL;
-		}
-	}
 	struct VarSet : Map<std::string,Range> {
 		using Map::Map;
 		Smt::PreExp quantify( Smt::BaseSort sort, Smt::PreExp const& body ) const {
@@ -54,8 +61,8 @@ struct Poly {
 			for( auto const& [var,range] : *this ) {
 				ret = Smt::ForAll(var,sort) >>= [&]{
 					switch(range){
-						case POS: return Smt::Exp(Smt::Local(var)).ge(0);
-						case NEG: return Smt::Exp(Smt::Local(var)).le(0);
+						case Range::POS: return Smt::Exp(Smt::Local(var)).ge(0);
+						case Range::NEG: return Smt::Exp(Smt::Local(var)).le(0);
 						default: return Smt::Exp(true);
 					}
 				}() >>= ret;
@@ -68,7 +75,7 @@ struct Poly {
 		Range _range;
 		VarProd( std::multiset<Var>&& org, Range range ) : _vars(std::move(org)), _range(range) {}
 	public:
-		VarProd() : _range(NONE) {}
+		VarProd() : _range(Range::NONE) {}
 		VarProd( Var const& v ) : _vars{v}, _range(v.range) {}
 		Range range() const {
 			return _range;
@@ -79,7 +86,7 @@ struct Poly {
 		VarProd operator*( VarProd const& vs2 ) const {
 			std::multiset<Var> vs = _vars;
 			vs.insert(vs2.vars().begin(),vs2.vars().end());
-			return VarProd( std::move(vs), range_mult(_range,vs2._range) );
+			return VarProd( std::move(vs), _range * vs2._range );
 		}
 		auto operator==( VarProd const& vs2 ) const {
 			return _vars == vs2._vars;
@@ -171,7 +178,7 @@ public:
 	std::vector<Poly> const& set() const& {
 		return _set;
 	}
-	static Algebra<Template::Sym,MPoly> algebra_of_range( Poly::Range ran );
+	static Algebra<Template::Sym,MPoly> algebra_of_range( Range ran );
 	static Algebra<Template::Sym,MPoly> const ALGEBRA, POS_ALGEBRA;
 	friend MPoly ite( MPoly const& c, MPoly const& p1, MPoly const& p2 );
 	friend MPoly operator+( MPoly const& x, MPoly const& y );
@@ -212,7 +219,7 @@ inline MPoly& max_eq( MPoly& x, MPoly const& y ) {
 
 std::ostream& operator<<( std::ostream& os, Poly::Sig const& f );
 
-std::ostream& operator<<( std::ostream& os, Poly::Range const& r );
+std::ostream& operator<<( std::ostream& os, Range const& r );
 
 std::ostream& operator<<( std::ostream& os, Poly::Var const& v );
 

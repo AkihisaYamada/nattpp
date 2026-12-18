@@ -167,10 +167,10 @@ Smt::Compare PathOrder::_compare_sub( _TermComp const& comp_sub, _TermComp const
 	if( w_ge == false ) {
 		return {false,false};
 	}
-	auto const& [lf,largs] = *l;
+	auto const& [lf,largs] = l.ref();
 	auto const& linfo = _info.gets(lf);
 	if( !linfo ) {// x >=? t
-		auto const& [rf,rargs] = *r;
+		auto const& [rf,rargs] = r.ref();
 		auto const& rinfo = _info.gets(rf);
 		if( !rinfo ) {// x >=? y
 			return { l == r, false };// variables must be identical, gl cannot be ensured
@@ -190,7 +190,7 @@ Smt::Compare PathOrder::_compare_sub( _TermComp const& comp_sub, _TermComp const
 		return { ge, w_str || rinfo->collapse && str_all_arg };
 	}
 	// f(s...) >=? t
-	auto const& [rf,rargs] = *r;
+	auto const& [rf,rargs] = r.ref();
 	auto& sol = solver();
 	Smt::Exp some_arg_ge = false;
 	Smt::Exp some_arg_str = false;
@@ -378,16 +378,16 @@ Smt::Compare TrsOrder::_Wrapper::rule_order( ruleId i, Trs::Term const& l, Trs::
 	return ret;
 }
 Smt::Exp TrsOrder::_Wrapper::edge_co_ge( ruleId i, ruleId j, Problem& p ) {
-	auto& cache = _edge_co_ge_cache.gets(i) | [&]->auto&{
+	auto& cache = _edge_co_ge_cache.gets(i) | [&]->Map<ruleId, Smt::Exp>&{
 		return _edge_co_ge_cache.emplace(i,Map<ruleId,Smt::Exp>{}).first;
 	};
 	if( auto const& o = cache.gets(j) ) {
 		return *o;
 	}
 	auto src = ASSERTED(p.rules.gets(i))->second;
-	auto [f,ss] = *src;
+	auto [f,ss] = src.ref();
 	auto tgt = p.get_renamed_lhs(j);
-	auto [g,ts] = *tgt;
+	auto [g,ts] = tgt.ref();
 	assert( f == g && ss.size() == ts.size() );
 	Smt::Exp sep = false;
 	for( size_t i = 0; i < ss.size(); i++ ) {
@@ -425,7 +425,7 @@ Smt::Exp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j, Problem& p ) {
 }
 
 Smt::Exp UsableRuleOrder::_Wrapper::term_used( Trs::Term const& r ) & {
-	auto const& [g,rs] = *r;
+	auto const& [g,rs] = r.ref();
 	auto ret = Smt::Exp::conj(0,rs.size(),[&]( uint16_t p ){ return arg_used(g,p) >>= term_used(rs[p]); } );
 	if( auto const& ginfo = _trs.sig.gets(g); ginfo && !ginfo->dp ) {// non-dp symbol
 		return ret && Smt::Exp::conj( ginfo->defined_by, [&]( ruleId i )->Smt::Exp{
@@ -493,13 +493,13 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2b", tuple_algebra<Poly::Range,Poly>({Poly::POS,Poly::POS}), Template::MAT2B, std::move(smt), false, log
+			"mat2b", tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2B, std::move(smt), false, log
 		);
 	} else if( f == "mat2n" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2n", tuple_algebra<Poly::Range,Poly>({Poly::POS,Poly::POS}), Template::MAT2N, std::move(smt), false, log
+			"mat2n", tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2N, std::move(smt), false, log
 		);
 	} else if( f == "max" ) {
 		proc, log_key(log);
@@ -521,33 +521,27 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"sum_negsum",tuple_algebra<Poly::Range,MPoly>({Poly::POS,Poly::NEG}), Template::SUM_NEGSUM, std::move(smt), false, log
+			"sum_negsum",tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::SUM_NEGSUM, std::move(smt), false, log
 		);
 	} else if( f == "imaxsum_negsum" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"imaxsum_negsum", tuple_algebra<Poly::Range,MPoly>({Poly::POS,Poly::NEG}), Template::IMAXSUM_NEGSUM, std::move(smt), false, log
+			"imaxsum_negsum", tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::IMAXSUM_NEGSUM, std::move(smt), false, log
 		);
 	} else if( f == "full_neg" ) {
 		proc, log_key(log);
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"full_neg", tuple_algebra<Poly::Range,Poly>({Poly::FULL,Poly::NEG}), Template::FULL_NEG, std::move(smt), false, log
+			"full_neg", tuple_algebra<Range,Poly>({Range::FULL,Range::NEG}), Template::FULL_NEG, std::move(smt), false, log
 		);
 	} else if( f == "template" ) {
-		std::vector<Poly::Range> rans;
-		{	Exp::Proc ranexp = proc.get_arg().proc();
-			rans.emplace_back(Poly::range_of(ranexp.fun()));
-			while( auto ranarg = ranexp.gets_arg() ) {
-				rans.emplace_back(Poly::range_of(ranarg->as_unapplied()));
-			}
-		}
+		Exp ranexp = proc.get_arg();
 		Exp exp = proc.get_arg();
 		proc, log_key(log) || mono_key;
 		set_log();
 		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"custom-template", tuple_algebra<Poly::Range,MPoly>(std::move(rans)), exp, std::move(smt), mono, log );
+			"custom-template", tuple_algebra<Range,MPoly>(Range::of(ranexp)), exp, std::move(smt), mono, log );
 	} else if( f == "path-order" ) {
 		Opt<Exp> w;
 		Opt<PathOrder::StatusFun> status;

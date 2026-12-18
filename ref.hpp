@@ -13,10 +13,8 @@
 template<typename T, bool _nullable = false>
 class Shared {
 	std::shared_ptr<T> _ptr;
-	T operator*() && = delete;
-	T* operator->() && = delete;
 	Shared( std::shared_ptr<T>const& ptr ) : _ptr(ptr) {}
-	Shared( std::shared_ptr<T>&& ptr ) : _ptr(std::move(ptr)) {}
+	Shared( std::shared_ptr<T>&& ptr ) noexcept : _ptr(std::move(ptr)) {}
 	template<typename S, bool n>
 	friend class Shared;
 public:
@@ -27,29 +25,35 @@ public:
 	/**
 	 * @brief Non-null reference can be considered nullable
 	 */
-	Shared( Shared<T,false> const& org ) requires _nullable : _ptr(org._ptr) {}
+	template<bool F>
+		 requires ( _nullable && !F )
+	Shared( Shared<T,F> const& org ) : _ptr(org._ptr) {}
 	template<typename S>
-		requires (std::convertible_to<S*,T*>)
-	Shared( Shared<S,_nullable>&& org ) : _ptr(std::move(org._ptr)) {}
+		requires ( std::convertible_to<S*,T*> )
+	Shared( Shared<S,_nullable>&& org ) noexcept : _ptr(std::move(org._ptr)) {}
 	template<typename S>
-		requires (std::convertible_to<S*,T*>)
+		requires ( std::convertible_to<S*,T*> )
 	Shared( Shared<S,_nullable>const& org ) : _ptr(org._ptr) {}
 	/** @brief Do not turn a constructed object into reference.
 	 * It would need a copy / move. Use Ref<T>::make( Args... ) instead.
 	 */
-	Shared(T const&) = delete;
-	operator bool() const requires _nullable {
+	operator bool() const requires( _nullable ) {
 		return (bool)_ptr;
 	}
-	Shared<T,false> nonnull() const requires _nullable {
+	Shared<T,false> nonnull() const requires( _nullable ) {
 		return _ptr;
 	}
-	Shared& operator=( Shared const& other ) & = default;
-	T& operator*() const & {
+	T ref() && = delete;
+	T& ref() const& requires( !_nullable ) {
 		return *_ptr;
 	}
-	T* operator->() const & {
-		return _ptr.get();
+	T get() && = delete;
+	T& get() const& requires( _nullable ) {
+		return *_ptr;
+	}
+	Opt<T&> gets() const& requires( _nullable ) {
+		if( _ptr ) return {*_ptr};
+		return {};
 	}
 	operator Shared<T const>() const {
 		return Shared<T const>(_ptr);
@@ -69,19 +73,19 @@ public:
 	 * @return a non-null pointer to the constructed object
 	 */
 	template<typename... Ts>
-	static Shared make(Ts&&... args) {
-		return Shared(std::make_shared<T>(std::forward<Ts>(args)...));
+	static Shared make( Ts&&... args ) {
+		return Shared( std::make_shared<T>(std::forward<Ts>(args)...) );
 	}
 	template<typename S, bool n1, bool n2>
-	friend bool operator==(Shared<S,n1> const& l, Shared<S,n2> const& r);
+	friend bool operator==( Shared<S,n1> const& l, Shared<S,n2> const& r );
 };
 
 template<typename T>
-using OptRef = Shared<T,true>;
+using OptShared = Shared<T,true>;
 
 template<typename T, bool n1, bool n2>
-bool operator==(Shared<T,n1> const& l, Shared<T,n2> const& r) {
-	return l._ptr == r._ptr || *l._ptr == *r._ptr;
+bool operator==( Shared<T,n1> const& l, Shared<T,n2> const& r ) {
+	return l._ptr == r._ptr;
 };
 
 /**

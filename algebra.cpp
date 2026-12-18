@@ -19,7 +19,7 @@ StrDeriver StrDeriver::of( Exp const& exp ) {
 	if( exp.fun() == "subst" ) {
 		uint n = 0;
 		while( auto p = exp.gets_arg(n) ) {
-			auto [x,args] = **p;
+			auto [x,args] = p->ref();
 			if( args.size() != 1 ) throw Error("#syntax");
 			ret.assign(x,argterm_of(args[0]));
 		}

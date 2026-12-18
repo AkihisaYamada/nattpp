@@ -93,10 +93,10 @@ public:
 	Graph( Map<N,Shared<Set<N>>>const& map );
 	struct Acyclic;
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
-		return _ptr->iter_nodes(f);
+		return _ptr.ref().iter_nodes(f);
 	}
 	void iter_nexts( N src, std::function<void(N)> const& f ) const& override {
-		return _ptr->iter_nexts(src,f);
+		return _ptr.ref().iter_nexts(src,f);
 	}
 };
 
@@ -112,16 +112,16 @@ public:
 	MutableGraph( Map<N,Set<N>>& map );
 	struct Acyclic;
 	void iter_nodes( std::function<void(N)> const& f ) const& override {
-		return _ptr->iter_nodes(f);
+		return _ptr.ref().iter_nodes(f);
 	}
 	void iter_nexts( N src, std::function<void(N)> const& f ) const& override {
-		return _ptr->iter_nexts(src,f);
+		return _ptr.ref().iter_nexts(src,f);
 	}
 	bool erase_node( N node ) & override {
-		return _ptr->erase_node(node);
+		return _ptr.ref().erase_node(node);
 	}
 	bool erase_edges( N src, std::function<bool(N)> const& test ) & override {
-		return _ptr->erase_edges(src,test);
+		return _ptr.ref().erase_edges(src,test);
 	}
 };
 
@@ -168,24 +168,25 @@ Map<N,Shared<Set<N>>> const& GraphInterface<N>::trancl() const& {
 			auto& reachables = scc_reachables.emplace_back(Shared<Set<N>>::make());
 			scc_trancl.iter_nexts(scc,[&]( unsigned next_scc ){
 				// nodes reachable from the next SCC are reachable
-				for( auto const& node : *scc_reachables[next_scc] ) {
-					reachables->emplace(node);
+				for( auto const& node : scc_reachables[next_scc].ref() ) {
+					reachables.ref().emplace(node);
 				}
 				// if next is a trivial SCC, then mark the node reachable, since it is not so from the SCC 
-				if( auto const& triv = sccs[next_scc].template ref<N>() ) {
-					reachables->emplace(*triv);
+				if( auto const& triv = sccs[next_scc].template gets<N>() ) {
+					reachables.ref().emplace(*triv);
 				}
 			});
-			if( auto const& triv = sccs[scc].template ref<N>() ) {// trivial SCC
-					_trancl_opt->emplace(*triv,reachables);// the node reaches where the SCC reaches
-			} else if( auto const& nodes = sccs[scc].template ref<Set<N>>() ) {
-				for( auto const& node : *nodes ) {
-					_trancl_opt->emplace(node,reachables);// the node reaches where the SCC reaches
-					reachables->emplace(node);// the node is reachable
+			sccs[scc] | Cases{
+				[&]( Set<N> const& nodes ){
+					for( N const& node : nodes ) {
+						_trancl_opt->emplace(node,reachables);// the node reaches where the SCC reaches
+						reachables.ref().emplace(node);// the node is reachable
+					}
+				},
+				[&]( N const& triv ){// trivial SCC
+					_trancl_opt->emplace(triv,reachables);// the node reaches where the SCC reaches
 				}
-			} else {
-				assert(false);
-			}
+			};
 		});
 	}
 	return *_trancl_opt;
@@ -246,7 +247,7 @@ public:
 	}
 	void iter_nexts( N src, std::function<void(N)> const& f ) const& override {
 		_body.gets(src) >>= [&]( auto const& nexts ){
-			for( auto const& next : *nexts ) f(next);
+			for( auto const& next : nexts.ref() ) f(next);
 		};
 	}
 };
@@ -509,11 +510,13 @@ Printable print_sccs( std::vector<Sum<Set<N>,N>> const& sccs ){
 	return Printable([&]( std::ostream& os )->std::ostream&{
 		os << "(sccs";
 		for( auto const& scc : sccs ) {
-			if( auto triv = scc.template ref<N>() ) {
-				os << "\n  " << *triv << std::flush;
-			} else if( auto nodes = scc.template ref<Set<N>>() ){
-				os << "\n  (" << print_list(*nodes) << ')' << std::flush;
-			}
+			scc | Cases{
+				[&]( Set<N> const& nodes ){
+					os << "\n  (" << print_list(nodes) << ')' << std::flush;
+				}, [&]( N const& triv ){
+					os << "\n  " << triv << std::flush;
+				}
+			};
 		}
 		return os << ')' << std::endl;
 	});

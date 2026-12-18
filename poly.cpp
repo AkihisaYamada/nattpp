@@ -2,11 +2,11 @@
 
 using namespace std;
 
-ostream& operator<<( ostream& os, Poly::Range const& r ) {
+ostream& operator<<( ostream& os, Range const& r ) {
 	switch( r ) {
-		case Poly::POS: return os << " :range >=0";
-		case Poly::NEG: return os << " :range <=0";
-		case Poly::FULL: return os;
+		case Range::POS: return os << " :range >=0";
+		case Range::NEG: return os << " :range <=0";
+		case Range::FULL: return os;
 		default: assert(false);
 	}
 }
@@ -25,7 +25,7 @@ ostream& operator<<( ostream& os, Poly::VarProd const& vs ) {
 
 static ostream& put_monom( ostream& os, pair<Poly::VarProd,Smt::PreExp> const& m ) {
 	auto const& [vs,c] = m;
-	if( vs.range() == Poly::NONE ) return os << c;
+	if( vs.range() == Range::NONE ) return os << c;
 	if( c == 1 ) {
 		return os << m.first;
 	}
@@ -130,26 +130,26 @@ static Smt::Exp order_sub( Poly const& p1, Poly const& p2 ) {
 		auto const& e1 = it1->second.as_post();
 		auto const& e2 = it2->second.as_post();
 		switch( it1->first.range() ) {// range of vars
-			case Poly::NONE: return;// constant part should be handled by ge/gt
-			case Poly::POS: ge = ge && e1.ge(e2); return;
-			case Poly::NEG: ge = ge && e1.le(e2); return;
-			case Poly::FULL: ge = ge && e1.eq(e2); return;
+			case Range::NONE: return;// constant part should be handled by ge/gt
+			case Range::POS: ge = ge && e1.ge(e2); return;
+			case Range::NEG: ge = ge && e1.le(e2); return;
+			case Range::FULL: ge = ge && e1.eq(e2); return;
 		}
 	},[&]( auto it1 ){// e1 * vars >= 0
 		auto const& e1 = it1->second.as_post();
 		switch( it1->first.range() ) {
-			case Poly::NONE: return;
-			case Poly::POS: ge = ge && e1.ge(0); return;
-			case Poly::NEG: ge = ge && e1.le(0); return;
-			case Poly::FULL: ge = ge && e1.eq(0); return;
+			case Range::NONE: return;
+			case Range::POS: ge = ge && e1.ge(0); return;
+			case Range::NEG: ge = ge && e1.le(0); return;
+			case Range::FULL: ge = ge && e1.eq(0); return;
 		}
 	},[&]( auto it2 ){// 0 >= e2 * vars
 		auto const& e2 = it2->second.as_post();
 		switch( it2->first.range() ) {
-			case Poly::NONE: return;
-			case Poly::POS: ge = ge && Smt::Exp(0).ge(e2); return;
-			case Poly::NEG: ge = ge && Smt::Exp(0).le(e2); return;
-			case Poly::FULL: ge = ge && Smt::Exp(0).eq(e2); return;
+			case Range::NONE: return;
+			case Range::POS: ge = ge && Smt::Exp(0).ge(e2); return;
+			case Range::NEG: ge = ge && Smt::Exp(0).le(e2); return;
+			case Range::FULL: ge = ge && Smt::Exp(0).eq(e2); return;
 		}
 	});
 	return ge;
@@ -174,10 +174,10 @@ Smt::Exp Poly::bounded_below() const {
 	for( auto const& [v,c] : _map ) {
 		auto const& ce = c.as_post();
 		switch( v.range() ) {
-			case POS: ret = ret && ce.ge(0); break;
-			case NEG: ret = ret && ce.le(0); break;
-			case FULL: ret = ret && ce.eq(0); break;
-			case NONE: break;
+			case Range::POS: ret = ret && ce.ge(0); break;
+			case Range::NEG: ret = ret && ce.le(0); break;
+			case Range::FULL: ret = ret && ce.eq(0); break;
+			case Range::NONE: break;
 		}
 	}
 	return ret;
@@ -187,10 +187,10 @@ Smt::Exp Poly::bounded_above() const {
 	for( auto const& [v,c] : _map ) {
 		auto const& ce = c.as_post();
 		switch( v.range() ) {
-			case POS: ret = ret && ce.le(0); break;
-			case NEG: ret = ret && ce.ge(0); break;
-			case FULL: ret = ret && ce.eq(0); break;
-			case NONE: break;
+			case Range::POS: ret = ret && ce.le(0); break;
+			case Range::NEG: ret = ret && ce.ge(0); break;
+			case Range::FULL: ret = ret && ce.eq(0); break;
+			case Range::NONE: break;
 		}
 	}
 	return ret;
@@ -207,25 +207,25 @@ Smt::Exp Poly::gt_cond( Poly const& y, Poly const& s, Poly const& t ) const {
 }
 
 ostream& operator<<( ostream& os, Poly::Sig const& f ) {
-	if( f.ref<Poly::Add>() ) {
+	if( f.gets<Poly::Add>() ) {
 		return os << '+';
 	}
-	if( f.ref<Poly::Mul>() ) {
+	if( f.gets<Poly::Mul>() ) {
 		return os << '*';
 	}
-	if( auto var = f.ref<Poly::Var>() ) {
+	if( auto var = f.gets<Poly::Var>() ) {
 		return os << *var;
 	}
-	if( auto cond = f.ref<Poly::Cond>() ) {
+	if( auto cond = f.gets<Poly::Cond>() ) {
 		return os << "(#ite " << cond->exp << ')';
 	}
-	if( auto e = f.ref<Smt::PreExp>() ) {
+	if( auto e = f.gets<Smt::PreExp>() ) {
 		return os << *e;
 	}
 	assert(false);
 }
 
-Algebra<Template::Sym,Poly> Poly::algebra_of_range( Poly::Range ran ) {
+Algebra<Template::Sym,Poly> Poly::algebra_of_range( Range ran ) {
 	return [ran]( Template::Sym const& f, std::vector<Poly> const& args )->Poly {
 		if( auto const& smt = f.is_smt() ) return *smt;
 		if( auto const& sym = f.is_fun() ) {
@@ -237,16 +237,16 @@ Algebra<Template::Sym,Poly> Poly::algebra_of_range( Poly::Range ran ) {
 			}
 			throw Error("#poly","\"unknown fun\"",sym->name);
 		}
-		if( ran != NONE ) {
+		if( ran != Range::NONE ) {
 			if( auto const& var = f.is_var() ) return Var(*var,ran);
 		}
 		assert(false);
 	};
 }
-Algebra<Template::Sym,Poly> const Poly::ALGEBRA = algebra_of_range(NONE);
-Algebra<Template::Sym,Poly> const Poly::POS_ALGEBRA = algebra_of_range(POS);
+Algebra<Template::Sym,Poly> const Poly::ALGEBRA = algebra_of_range(Range::NONE);
+Algebra<Template::Sym,Poly> const Poly::POS_ALGEBRA = algebra_of_range(Range::POS);
 
-Algebra<Template::Sym,MPoly> MPoly::algebra_of_range( Poly::Range ran ) {
+Algebra<Template::Sym,MPoly> MPoly::algebra_of_range( Range ran ) {
 	return [ran]( Template::Sym const& f, std::vector<MPoly> const& args )->MPoly {
 		if( auto const& smt = f.is_smt() ) return *smt;
 		if( auto const& sym = f.is_fun() ) {
@@ -261,14 +261,14 @@ Algebra<Template::Sym,MPoly> MPoly::algebra_of_range( Poly::Range ran ) {
 			}
 			throw Error("#mpoly","\"unknown fun\"",sym->name);
 		}
-		if( ran != Poly::NONE ) {
+		if( ran != Range::NONE ) {
 			if( auto const& var = f.is_var() ) return Poly::Var(*var,ran);
 		}
 		throw Error("#mpoly","\"variable range unspecified\"");
 	};
 }
-Algebra<Template::Sym,MPoly> const MPoly::ALGEBRA = algebra_of_range(Poly::NONE);
-Algebra<Template::Sym,MPoly> const MPoly::POS_ALGEBRA = algebra_of_range(Poly::POS);
+Algebra<Template::Sym,MPoly> const MPoly::ALGEBRA = algebra_of_range(Range::NONE);
+Algebra<Template::Sym,MPoly> const MPoly::POS_ALGEBRA = algebra_of_range(Range::POS);
 
 MPoly operator+( MPoly const& x, MPoly const& y ) {
 	MPoly ret;
@@ -385,11 +385,15 @@ Smt::PreExp MPoly::gt_exp( MPoly& y ) & {
 	return ret;
 }
 
-Poly::Range Poly::range_of( std::string const& str ) {
+Range Range::of( std::string const& str ) {
 	if( str == "full" ) return FULL;
 	if( str == "pos" ) return POS;
 	if( str == "neg" ) return NEG;
 	throw Error("#syntax","\"unknown range\"",str);
+}
+
+Range Range::of( Exp const& exp ) {
+	return of( exp.is_unapplied() | [&]{ throw Error("#range:of","\"bad range\"",exp); } );
 }
 
 int Poly::test() {
@@ -415,8 +419,8 @@ int Poly::test() {
 	auto e = Exp{"f",Exp{"a","x"},Exp{"b","x"}};
 	cout << "⟦" << e << "⟧ = " << hsubst.derive(TERM<Template::Sym>)(e) << endl;
 	cout << hsubst.derive(MPoly::POS_ALGEBRA)(e) << endl;
-	Poly x = Poly::Var("x",Poly::POS);
-	Poly y = Poly::Var("y",Poly::NEG);
+	Poly x = Poly::Var("x",Range::POS);
+	Poly y = Poly::Var("y",Range::NEG);
 	auto c = z3.declare_const("c",Smt::INT);
 	auto d = z3.declare_const("d",Smt::INT);
 	Poly p = x * c + d, q = x * 5 + 3;

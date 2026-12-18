@@ -51,29 +51,29 @@ public:
 	 * @brief accesses the function
 	 */
 	F fun() && {
-		return _ref->first;
+		return std::move(_ref.ref().first);
 	}
 	/**
 	 * @brief accesses the function
 	 */
 	F const& fun() const & {
-		return _ref->first;
+		return _ref.ref().first;
 	}
 	/**
 	 * @brief accesses the arguments
 	 */
 	std::vector<Term> args() && {
-		return _ref->second;
+		return _ref.ref().second;
 	}
 	/**
 	 * @brief accesses the arguments
 	 */
 	std::vector<Term> const& args() const & {
-		return _ref->second;
+		return _ref.ref().second;
 	}
 	/** @brief as the pair of function and arguments */
-	std::pair<Fun,std::vector<Term>> const& operator*() const& {
-		return *_ref;
+	std::pair<Fun,std::vector<Term>> const& ref() const& {
+		return _ref.ref();
 	}
 	Term arg( uint i ) && {
 		assert( i < args().size() );
@@ -105,7 +105,7 @@ public:
 	Term<std::invoke_result_t<Fn, F const&>> map( Fn&& f ) const {
 		Term<std::invoke_result_t<Fn, F const&>> ret = f(fun());
 		for( auto& arg : args() ) {
-			ret._ref->second.emplace_back(arg.map(f));
+			ret._ref.ref().second.emplace_back(arg.map(f));
 		}
 		return ret;
 	}
@@ -125,11 +125,14 @@ public:
 		return *this;
 	}
 	bool operator==( Term const& other ) const {
-		return _ref == other._ref;
+		if( _ref == other._ref ) return true;
+		auto const& [f,ss] = _ref.ref();
+		auto const& [g,ts] = other._ref.ref();
+		return f == g && ss == ts;
 	}
 	bool subterm_eq( Term const& other ) const {
-		auto const& [f,ss] = **this;
-		auto const& [g,ts] = *other;
+		auto const& [f,ss] = this->ref();
+		auto const& [g,ts] = other.ref();
 		size_t i = 0;
 		size_t n = ts.size();
 		if( f == g && ss.size() == n ) {
@@ -326,11 +329,11 @@ class Reader {
 	unsigned int _column = 1;
 	unsigned int _fetched_column = 1;
 	std::string _string_fetched() const& {
-		if( _fetched.ref<LPar>() ) return "#lparen";
-		if( _fetched.ref<RPar>() ) return "#rparen";
-		if( auto key = _fetched.ref<Key>() ) return key->str;
-		if( auto str = _fetched.ref<Str>() ) return str->str;
-		if( auto sym = _fetched.ref<Sym>() ) return sym->str;
+		if( _fetched.gets<LPar>() ) return "#lparen";
+		if( _fetched.gets<RPar>() ) return "#rparen";
+		if( auto key = _fetched.gets<Key>() ) return key->str;
+		if( auto str = _fetched.gets<Str>() ) return str->str;
+		if( auto sym = _fetched.gets<Sym>() ) return sym->str;
 		return "#none";
 	}
 	std::string _read_string_literal() &;
@@ -347,7 +350,7 @@ public:
 	}
 	bool opens() {
 		_fetch();
-		if( _fetched.ref<LPar>() ) {
+		if( _fetched.gets<LPar>() ) {
 			_fetched = None();
 			return true;
 		}
@@ -358,7 +361,7 @@ public:
 	}
 	bool closes() {
 		_fetch();
-		if( _fetched.ref<RPar>() ) {
+		if( _fetched.gets<RPar>() ) {
 			_fetched = None();
 			return true;
 		}
@@ -369,14 +372,14 @@ public:
 	}
 	Opt<std::string> reads_key() {
 		_fetch();
-		return _fetched.ref<Key>() >>= [&]( Key key ){
+		return _fetched.gets<Key>() >>= [&]( Key key ){
 			_fetched = None();
 			return Opt{std::move(key.str)};
 		};
 	}
 	bool reads_key( char const* str ) {
 		_fetch();
-		if( auto sym = _fetched.ref<Key>() ) {
+		if( auto sym = _fetched.gets<Key>() ) {
 			if( str == sym->str ) {
 				_fetched = None();
 				return true;
@@ -386,14 +389,14 @@ public:
 	}
 	Opt<std::string> reads_str() {
 		_fetch();
-		return _fetched.ref<Str>() >>= [&]( Str str ){
+		return _fetched.gets<Str>() >>= [&]( Str str ){
 			_fetched = None();
 			return Opt{std::move(str.str)};
 		};
 	}
 	Opt<std::string> reads_sym() {
 		_fetch();
-		return _fetched.ref<Sym>() >>= [&]( Sym sym ){
+		return _fetched.gets<Sym>() >>= [&]( Sym sym ){
 			_fetched = None();
 			return Opt{sym.str};
 		};
@@ -403,7 +406,7 @@ public:
 	}
 	bool reads_sym( char const* str ) {
 		_fetch();
-		if( auto sym = _fetched.ref<Sym>() ) {
+		if( auto sym = _fetched.gets<Sym>() ) {
 			if( str == sym->str ) {
 				_fetched = None();
 				return true;
@@ -417,7 +420,7 @@ public:
 	template<typename F> requires std::invocable<F,std::string const&>
 	std::invoke_result_t<F,std::string const&> reads_sym( F&& f ) {
 		_fetch();
-		if( auto sym = _fetched.ref<Sym>() ) {
+		if( auto sym = _fetched.gets<Sym>() ) {
 			if( auto ret = std::forward<F>(f)(sym->str) ) {
 				_fetched = None();
 				return ret;
@@ -456,7 +459,7 @@ public:
 	}
 	bool eof() {
 		_fetch();
-		return (bool)_fetched.ref<None>();
+		return (bool)_fetched.gets<None>();
 	}
 };
 
@@ -472,7 +475,7 @@ Term<F> const& Term<F>::at( Pos const& pos ) const& {
 
 template<typename F>
 std::ostream& operator<<( std::ostream& os, Term<F> const& e ) {
-	auto const& [fun,args] = *e;
+	auto const& [fun,args] = e.ref();
 	if( args.empty() ) {
 		return os << fun;
 	}

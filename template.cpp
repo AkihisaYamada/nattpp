@@ -153,12 +153,12 @@ Algebra<Sum<Template::Sym,Arg>,ArgTerm<Template::Sym>> Template::instantiator( S
 			assert( args.empty() );
 			return sym;
 		}
-		auto const& fe = sym.gets<Sym>();
-		if( auto const& e = fe->is_smt() ) {
+		auto const& fe = sym.get<Sym>();
+		if( auto const& e = fe.is_smt() ) {
 			assert( args.empty() );
 			return solver.get_value(*e);
 		}
-		if( auto const& f = fe->is_fun() ) {
+		if( auto const& f = fe.is_fun() ) {
 			if( f->name == Smt::ADD ) {
 				return chain(ArgTerm<Sym>(Smt::Exp(0)),BINARY(operator+=),args);
 			}
@@ -170,14 +170,27 @@ Algebra<Sum<Template::Sym,Arg>,ArgTerm<Template::Sym>> Template::instantiator( S
 				return ite(args[0],args[1],args[2]);
 			}
 			if( f->name == Smt::MAX ) {
-				
+				assert( args.size() == 2 );
+				if( auto const& c1 = args[0].is_unapplied() )
+				if( auto const& s1 = c1->template gets<Sym>() )
+				if( auto const& e1 = s1->is_smt() )
+				if( auto const& p1 = e1->is_post() )
+				if( auto const& v1 = p1->is_val() )
+				if( auto const& c2 = args[1].is_unapplied() )
+				if( auto const& s2 = c2->template gets<Sym>() )
+				if( auto const& e2 = s2->is_smt() )
+				if( auto const& p2 = e2->is_post() )
+				if( auto const& v2 = p2->is_val() ) {
+					if( *v1 <= *v2 ) return args[0];
+					return args[1];
+				}
 			}
 		}
 		std::vector<ArgTerm<Sym>> targs;
 		for( auto&& arg : args ) {
 			targs.emplace_back(std::move(arg));
 		}
-		return app(*fe,std::move(targs));
+		return app(fe,std::move(targs));
 	};
 }
 

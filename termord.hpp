@@ -360,7 +360,7 @@ assert(false);
 //		return solver().expand(la.vars().quantify(sort, cond.imp(la.gt_exp(ra))));
 	}
 	std::ostream& print_class( std::ostream& os ) override {
-		return os << "derived-order " << _carrier;
+		return os << "intp-order " << _carrier;
 	}
 	std::ostream& print_name( std::ostream& os ) override {
 		return os << _name;

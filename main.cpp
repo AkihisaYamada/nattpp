@@ -281,16 +281,17 @@ int main( int argc, char* argv[] ) try {
 	}) : []{};
 
 	auto decomp_sccs = [&]{
+		bool ret = false;
 		if( p.decomp_sccs() ) {
 			if( p.components.empty() ) {
 				if( print_steps ) cerr << "; no SCCs" << endl;
 				throw Answer::YES;
 			}
-			print_scc_count();
-			print_component();
-			return true;
+			ret = true;
 		}
-		return false;
+		print_scc_count();
+		print_component();
+		return ret;
 	};
 
 	auto do_print_usables = print_usables ? function([&]{

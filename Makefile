@@ -34,6 +34,7 @@ DEBUG_TEST=$(TEST_SRC:%.cpp=$(DEBUG)/%.o)
 
 ${TGT}: ${OBJS} ${MAIN}
 	${BUILD_CPP} $^ -o $@
+	strip --strip-all $@
 
 sanitize: ${SANITIZE_OBJS} ${SANITIZE_MAIN}
 	${SANITIZE_CPP} $^ -o $@

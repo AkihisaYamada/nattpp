@@ -5,7 +5,7 @@ This is a termination tool, successor of [Nagoya Termination Tool](https://githu
 
 ## Build
 
-Install `make` and `c++`, and run `make`.
+Install `make` and `g++`, and run `make`.
 
 ## Usage
 

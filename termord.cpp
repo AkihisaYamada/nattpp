@@ -480,76 +480,149 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "mono-sum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("mono-sum","pos",Poly::POS_ALGEBRA,Template::MONO_SUM,std::move(smt),true,log);
+		return DerivedTermOrder<Poly>::make_unique({
+			.name="mono-sum", .carrier="pos",
+			.base=Poly::POS_ALGEBRA,
+			.temp=Template::MONO_SUM,
+			.solver=std::move(smt),
+			.mono=true,
+			.log=log
+		});
 	} else if( f == "mono-poly2" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("mono-poly2","pos",Poly::POS_ALGEBRA,Template::MONO_POLY2,std::move(smt),true,log);
+		return DerivedTermOrder<Poly>::make_unique({
+			.name="mono-poly2", .carrier="pos",
+			.base=Poly::POS_ALGEBRA,
+			.temp=Template::MONO_POLY2,
+			.solver=std::move(smt),
+			.mono=true,
+			.log=log
+		});
 	} else if( f == "sum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<Poly>>("sum","pos",Poly::POS_ALGEBRA,Template::SUM,std::move(smt),false,log);
+		return DerivedTermOrder<Poly>::make_unique({
+			.name="sum", .carrier="pos",
+			.base=Poly::POS_ALGEBRA,
+			.temp=Template::SUM,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "mat2b" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2b", Exp{"cons","pos","pos"}, tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2B, std::move(smt), false, log
-		);
+		return DerivedTermOrder<TupleVal<Poly>>::make_unique({
+			.name="mat2b",
+			.carrier=Exp{"cons","pos","pos"},
+			.base=tuple_algebra<Range,Poly>({Range::POS,Range::POS}),
+			.temp=Template::MAT2B,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "mat2n" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"mat2n", Exp{"cons","pos","pos"}, tuple_algebra<Range,Poly>({Range::POS,Range::POS}), Template::MAT2N, std::move(smt), false, log
-		);
+		return DerivedTermOrder<TupleVal<Poly>>::make_unique({
+			.name="mat2n",
+			.carrier=Exp{"cons","pos","pos"},
+			.base=tuple_algebra<Range,Poly>({Range::POS,Range::POS}),
+			.temp=Template::MAT2N,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "max" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>(
-			"max","pos",MPoly::POS_ALGEBRA,Template::MAX,std::move(smt),false,log
-		);
+		return DerivedTermOrder<MPoly>::make_unique({
+			.name="max",
+			.carrier="pos",
+			.base=MPoly::POS_ALGEBRA,
+			.temp=Template::MAX,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "maxsum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>(
-			"maxsum","pos",MPoly::POS_ALGEBRA,Template::MAXSUM,std::move(smt),false,log
-		);
+		return DerivedTermOrder<MPoly>::make_unique({
+			.name="maxsum",
+			.carrier="pos",
+			.base=MPoly::POS_ALGEBRA,
+			.temp=Template::MAXSUM,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "imax" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>(
-			"imax","pos",MPoly::POS_ALGEBRA,Template::IMAX,std::move(smt),false,log
-		);
+		return DerivedTermOrder<MPoly>::make_unique({
+			.name="imax",
+			.carrier="pos",
+			.base=MPoly::POS_ALGEBRA,
+			.temp=Template::IMAX,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "imaxsum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<MPoly>>(
-			"imaxsum","pos",MPoly::POS_ALGEBRA,Template::IMAXSUM,std::move(smt),false,log
-		);
+		return DerivedTermOrder<MPoly>::make_unique({
+			.name="imaxsum",
+			.carrier="pos",
+			.base=MPoly::POS_ALGEBRA,
+			.temp=Template::IMAXSUM,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "sum_negsum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"sum_negsum", Exp{"cons","pos","neg"}, tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::SUM_NEGSUM, std::move(smt), false, log
-		);
+		return DerivedTermOrder<TupleVal<MPoly>>::make_unique({
+			.name="sum_negsum",
+			.carrier=Exp{"cons","pos","neg"},
+			.base=tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}),
+			.temp=Template::SUM_NEGSUM,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "imaxsum_negsum" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"imaxsum_negsum", Exp{"cons","pos","neg"}, tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), Template::IMAXSUM_NEGSUM, std::move(smt), false, log
-		);
+		return DerivedTermOrder<TupleVal<MPoly>>::make_unique({
+			.name="imaxsum_negsum",
+			.carrier=Exp{"cons","pos","neg"},
+			.base=tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}),
+			.temp=Template::IMAXSUM_NEGSUM,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "full_neg" ) {
 		proc, log_key(log);
 		set_log();
-		return std::make_unique<DerivedTermOrder<TupleVal<Poly>>>(
-			"full_neg", Exp{"cons","full","neg"}, tuple_algebra<Range,Poly>({Range::FULL,Range::NEG}), Template::FULL_NEG, std::move(smt), false, log
-		);
+		return DerivedTermOrder<TupleVal<Poly>>::make_unique({
+			.name="full_neg",
+			.carrier=Exp{"cons","full","neg"},
+			.base=tuple_algebra<Range,Poly>({Range::FULL,Range::NEG}),
+			.temp=Template::FULL_NEG,
+			.solver=std::move(smt),
+			.log=log
+		});
 	} else if( f == "template" ) {
 		Exp ranexp = proc.get_arg();
 		Exp exp = proc.get_arg();
-		proc, log_key(log) || mono_key;
+		Opt<Exp> ordexp;
+		proc, log_key(log) || mono_key || Exp::OnKey("order") / [&]( Exp const& oexp ){ ordexp = {oexp}; };
 		set_log();
-		return std::make_unique<DerivedTermOrder<TupleVal<MPoly>>>(
-			"custom-template", ranexp, tuple_algebra<Range,MPoly>(Range::of(ranexp)), exp, std::move(smt), mono, log );
+		return DerivedTermOrder<TupleVal<MPoly>>::make_unique({
+			.name="custom-template",
+			.carrier=ranexp,
+			.base=tuple_algebra<Range,MPoly>(Range::of(ranexp)),
+			.temp=exp,
+			.solver=std::move(smt),
+			.mono=mono,
+			.log=log
+		});
 	} else if( f == "path-order" ) {
 		Opt<Exp> w;
 		Opt<PathOrder::StatusFun> status;
@@ -558,23 +631,20 @@ std::unique_ptr<TermOrder> TermOrder::make(
 			Exp::OnKey("status") / [&]( auto const& val ){ status = {PathOrder::status_fun_of(val)}; } ||
 			log_key(log);
 		set_log();
-		return std::make_unique<PathOrder>(
-			w ?
-				std::unique_ptr<TermOrder>(MemoizedTermOrder::make(make(*w,std::move(smt),log))) :
-				std::make_unique<TrivOrder>(std::move(smt)),
-			status ?
-				*status :
+		auto worder = w ?
+				(std::unique_ptr<TermOrder>)MemoizedTermOrder::make_unique(make(*w,std::move(smt),log)) :
+				std::make_unique<TrivOrder>(std::move(smt));
+		auto sorder = status | [&]{ return
 				PathOrder::StatusFun( [](std::string const& f, Trs::Rank const& rank ){
 					return PathOrder::Status::Mapped(rank.arity,PathOrder::Collapse::AUTO);
-				} ),
-			log
-		);
+				} ); };
+		return std::make_unique<PathOrder>( std::move(worder), std::move(sorder), log );
 	} else {
 		throw Error("#unknown-order",x);
 	}
 }
 
-std::unique_ptr<MemoizedTermOrder> MemoizedTermOrder::make( std::unique_ptr<TermOrder>&& ref ) {
+std::unique_ptr<MemoizedTermOrder> MemoizedTermOrder::make_unique( std::unique_ptr<TermOrder>&& ref ) {
 	if( dynamic_cast<MemoizedTermOrder*>(ref.get()) ) {// do not wrap if origin is already memoized
 		return std::unique_ptr<MemoizedTermOrder>(
 			static_cast<MemoizedTermOrder*>(ref.release())

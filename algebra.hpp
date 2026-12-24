@@ -18,7 +18,6 @@ public:
  * 
  * @tparam F signature
  * @tparam T carrier
- * @todo do not maintain function
  */
 template<typename F, typename T>
 struct Algebra {

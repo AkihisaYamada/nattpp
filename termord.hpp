@@ -96,7 +96,7 @@ public:
 		_co_order_cache.emplace(std::pair{s,t},ret);
 		return ret;
 	}
-	static std::unique_ptr<MemoizedTermOrder> make( std::unique_ptr<TermOrder>&& ref );
+	static std::unique_ptr<MemoizedTermOrder> make_unique( std::unique_ptr<TermOrder>&& ref );
 private:
 	struct _Wrapper;
 };
@@ -267,6 +267,7 @@ public:
 
 template<typename A>
 struct DerivedTermOrder final : MemoizedTermOrder {
+	using Comparer = std::move_only_function<Smt::Compare(Smt::Solver&,A const&,A const&) const>;
 private:
 	Smt::Solver _solver;
 	OrdMap<Trs::Term,A> _evals;
@@ -274,37 +275,32 @@ private:
 	Exp _carrier;
 	int _log;
 	Algebra<std::string,A> const _intp;
+	Comparer const _order, _co_order;
 public:
 	Template::Deriver deriver;
-	DerivedTermOrder(
-		Exp const& name,
-		Exp const& carrier,
-		Algebra<Template::Sym,A>&& org,
-		Exp const& temp,
-		Smt::Solver&& sol_,
-		Smt::Exp const& mono,
-		int log_
-	) : _solver(std::move(sol_)),
-		_name(name),
-		_carrier(carrier),
-		_log(log_),
-		deriver(temp,_solver,mono,log_),
-		_intp(deriver.derive(std::move(org))) {
+	struct Params {
+		Exp name;
+		Exp carrier;
+		Algebra<Template::Sym,A> const& base;
+		Comparer order = []( Smt::Solver& sol, auto const& l, auto const& r ){ return l.order(r,sol); };
+		Comparer co_order = []( Smt::Solver& sol, auto const& l, auto const& r ){ return l.co_order(r,sol); };
+		Exp temp;
+		Smt::Solver solver;
+		Smt::Exp mono = false;
+		int log;
+	};
+	DerivedTermOrder( Params&& p ) :
+		_solver(std::move(p.solver)),
+		_name(std::move(p.name)),
+		_carrier(std::move(p.carrier)),
+		_log(p.log),
+		deriver(std::move(p.temp),_solver,std::move(p.mono),p.log),
+		_intp(deriver.derive(p.base)),
+		_order(std::move(p.order)),
+		_co_order(std::move(p.co_order)) {
 	}
-	DerivedTermOrder(
-		Exp const& name,
-		Exp const& carrier,
-		Algebra<Template::Sym,A> const& org,
-		Exp const& temp,
-		Smt::Solver&& sol_,
-		Smt::Exp const& mono,
-		int log_
-	) : _solver(std::move(sol_)),
-		_name(name),
-		_carrier(carrier),
-		_log(log_),
-		deriver(temp,_solver,mono,log_),
-		_intp(deriver.derive(org)) {
+	static std::unique_ptr<DerivedTermOrder> make_unique( Params&& p ) {
+		return std::make_unique<DerivedTermOrder>(std::move(p));
 	}
 	void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) override {
 		deriver.extend_sig(f,rank,heuristic);
@@ -322,14 +318,14 @@ public:
 		if( _log & PAIR ) {
 			std::cerr << "; (>=? " << l << ' ' << r << ")\n;   " << li << "\n;   " << ri << std::endl;
 		}
-		return li.order(ri,_solver);
+		return _order(_solver,li,ri);
 	}
 	Smt::Compare co_order_inner( Exp const& s, Exp const& t ) override {
 		A const& si = intp(s), ti = intp(t);
 		if( _log & SEP ) {
 			std::cerr << "; (< " << s << ' ' << t << ")\n;   " << si << "\n;   " << ti << std::endl;
 		}
-		return si.co_order(ti,_solver);
+		return _co_order(_solver,si,ti);
 	}
 	Smt::Exp co_ge( Exp const& s, Exp const& t ) override {
 		A const& si = intp(s), ti = intp(t);

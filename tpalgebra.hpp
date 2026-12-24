@@ -42,8 +42,8 @@ public:
 		using R = std::invoke_result_t<Fl const&,T&>;
 		static_assert(std::same_as<R,std::invoke_result_t<Fn const&,BTree&,BTree&>>);
 		return _sum | Cases{
-			[&]( T& v )->R{ return std::get<0>(cs.fs)(v); },
-			[&]( Shared<Pair>& p )->R{ auto& [l,r] = p.ref(); return std::get<1>(cs.fs)(l,r); }
+			[&]( T& v )->R { return std::get<0>(cs.fs)(v); },
+			[&]( Shared<Pair>& p )->R { auto& [l,r] = p.ref(); return std::get<1>(cs.fs)(l,r); }
 		};
 	}
 	template<typename Fl, typename Fn>
@@ -52,26 +52,26 @@ public:
 		using R = std::invoke_result_t<Fl const&,T const&>;
 		static_assert(std::same_as<R,std::invoke_result_t<Fn const&,BTree const&,BTree const&>>);
 		return _sum | Cases{
-			[&]( T const& v )->R{ return std::get<0>(cs.fs)(v); },
-			[&]( Shared<Pair> const& p )->R{ auto const& [l,r] = p.ref(); return std::get<1>(cs.fs)(l,r); }
+			[&]( T const& v )->R { return std::get<0>(cs.fs)(v); },
+			[&]( Shared<Pair> const& p )->R { auto const& [l,r] = p.ref(); return std::get<1>(cs.fs)(l,r); }
 		};
 	}
 	BTree const& car() const& {
 		return *this | Cases{
-			[]( T const& )->BTree const&{ throw Error("#tuple-algebra:car","\"not cons\""); },
-			[]( BTree const& l, BTree const& r )->BTree const&{ return l; }
+			[]( T const& )->BTree const& { throw Error("#tuple-algebra:car","\"not cons\""); },
+			[]( BTree const& l, BTree const& r )->BTree const& { return l; }
 		};
 	}
 	BTree const& cdr() const& {
 		return *this | Cases{
-			[]( T const& )->BTree const&{ throw Error("#tuple-algebra:cdr","\"not cons\""); },
-			[]( BTree const& l, BTree const& r )->BTree const&{ return r; }
+			[]( T const& )->BTree const& { throw Error("#tuple-algebra:cdr","\"not cons\""); },
+			[]( BTree const& l, BTree const& r )->BTree const& { return r; }
 		};
 	}
 	T const& ref_top() const& {
 		return *this | Cases{
-			[]( T const& v )->T const&{ return v; },
-			[]( BTree const& x, BTree const& y )->T const&{ return x.ref_top(); }
+			[]( T const& v )->T const& { return v; },
+			[]( BTree const& x, BTree const& y )->T const& { return x.ref_top(); }
 		};
 	}
 	operator Exp() const& {
@@ -86,6 +86,18 @@ public:
 			[&]( auto& x, auto& y ){ x.iter(f); y.iter(f); },
 		};
 	}
+	template<typename R>
+	R map_fold(
+		std::function<R(T const&)> const& f,
+		std::function<R(R const&,std::function<R const&()> const&)> const& cons
+	) {
+		return *this | Cases{
+			f,
+			[&]( auto const& x, auto const& y ){
+				return cons( x.map(f,cons), [&]{ return y.map(f,cons); });
+			}
+		};
+	}
 	static BTree of( Exp const& e ) {
 		if( e.fun() == "tp" ) {
 			if( e.args().size() != 2 ) throw Error("#btree:of","\"wrong arity on tp\"",std::to_string(e.args().size()));
@@ -95,23 +107,11 @@ public:
 	}
 	friend std::ostream& operator<<( std::ostream& os, BTree const& t ) {
 		return t | Cases{
-			[&]( T const& v )->auto&{ return os << v; },
-			[&]( auto const& l, auto const& r )->auto&{
+			[&]( T const& v )->auto& { return os << v; },
+			[&]( auto const& l, auto const& r )->auto& {
 				return os << "(cons " << l << ' ' << r << ')';
 			},
 		};
-	}
-};
-
-struct TupleExp {
-	std::vector<Smt::PreExp> vec;
-	Smt::PreExp ge( TupleExp const& y ) const& {
-		Smt::PreExp ret = true;
-		if( vec.size() != y.vec.size() ) throw Error("#tuple","\"comparing different sizes\"");
-		for( uint i = 0; i < vec.size(); i++ ) {
-			ret = ret && vec[i].ge(y.vec[i]);
-		}
-		return ret;
 	}
 };
 
@@ -139,6 +139,22 @@ public:
 		};
 	} catch( int ){
 		throw Error("#tuple-algebra:ge");
+	}
+	Smt::Exp eq( TupleVal const& r ) const {
+		return *this | Cases{
+			[&]( T const& v ){
+				return r | Cases{
+					[&]( T const& w ){ return v.eq(w); },
+					[&]( auto const& r1, auto const& r2 ){ return false; }
+				};
+			},
+			[&]( auto const& l1, auto const& l2 ){
+				return r | Cases{
+					[&]( T const& w ){ return false; },
+					[&]( auto const& r1, auto const& r2 ){ return l1.eq(r1) && [&]{ return l2.eq(r2); }; }
+				};
+			}
+		};
 	}
 	Smt::Compare order( TupleVal const& r, Smt::Solver& solver ) const try {
 		return *this | Cases{
@@ -236,11 +252,77 @@ Algebra<Template::Sym,TupleVal<T>> tuple_algebra( BTree<S>&& sort ) {
 				}
 				return TupleVal<T>(T::ALGEBRA(fun,std::move(vec)));
 			},
-			[&]( Smt::PreExp const& smt )->TupleVal<T>{
+			[&]( Smt::PreExp const& smt )->TupleVal<T> {
 				return {T(smt)};
 			}
 		};
 	};
 }
+
+class OrdExp {
+public:
+	struct Ge {};
+	struct Eq {};
+	struct Tp;
+	struct Lex;
+private:
+	Sum<Ge,Eq,Shared<Tp>,Shared<Lex>> _sum;
+public:
+	OrdExp( Ge x ) : _sum(x) {}
+	OrdExp( Eq x ) : _sum(x) {}
+	OrdExp( Lex&& lex ) : _sum( Shared<Lex>::make(std::move(lex)) ) {}
+	OrdExp( Tp&& tp ) : _sum( Shared<Tp>::make(std::move(tp)) ) {}
+	template<typename T>
+	Smt::Exp weak( Smt::Solver& solver, BTree<T> const& l, BTree<T> const& r ) const&;
+	template<typename T>
+	Smt::Compare compare( Smt::Solver& solver, BTree<T> const& l, BTree<T> const& r ) const&;
+};
+
+struct OrdExp::Lex { OrdExp first, second; };
+struct OrdExp::Tp { OrdExp first, second; };
+
+template<typename T>
+Smt::Exp OrdExp::weak( Smt::Solver& solver, BTree<T> const& l, BTree<T> const& r ) const& {
+	if( _sum.gets<OrdExp::Ge>() ) return l.ge(r);
+	if( _sum.gets<OrdExp::Eq>() ) return l.eq(r);
+	auto const& [l1,l2] = l.gets_pair() | [&]{ throw Error("#ord-exp:weak"); };
+	auto const& [r1,r2] = r.gets_pair() | [&]{ throw Error("#ord-exp:weak"); };
+	if( auto tp = _sum.gets<Shared<OrdExp::Tp>>() ) {
+		auto const& [ord1,ord2] = tp->ref();
+		return ord1.weak(solver,l1,r1) && [&]{ return ord2.weak(solver,l2,r2); };
+	}
+	if( auto lex = _sum.gets<Shared<OrdExp::Lex>>() ) {
+		auto const& [ord1,ord2] = lex->ref();
+		auto const& [l1,l2] = l.gets_pair() | [&]{ throw Error("#ord-exp:weak"); };
+		auto const& [r1,r2] = r.gets_pair() | [&]{ throw Error("#ord-exp:weak"); };
+		auto const& [ge1,gt1] = ord1.compare(solver,l1,r1);
+		return ge1 && [&]{ return gt1 || ord2.weak(solver,l2,r2); };
+	}
+	assert(false);
+}
+template<typename T>
+Smt::Compare OrdExp::compare( Smt::Solver& solver, BTree<T> const& l, BTree<T> const& r ) const& {
+	if( _sum.gets<OrdExp::Ge>() ) return l.order(r,solver);
+	if( _sum.gets<OrdExp::Eq>() ) return {l.eq(r),false};
+	auto const& [l1,l2] = l.gets_pair() | [&]{ throw Error("#tp-order"); };
+	auto const& [r1,r2] = r.gets_pair() | [&]{ throw Error("#tp-order"); };
+	if( auto const& tp = _sum.gets<Shared<OrdExp::Tp>>() ) {
+		auto const& [ord1,ord2] = tp->ref();
+		auto const& [ge1,gt1] = ord1.compare(solver,l1,r1);
+		if( ge1 == false ) return {false,false};
+		return { ge1 && ord2.weak(solver,l2,r2), gt1 };
+	}
+	if( auto const& lex = _sum.gets<Shared<OrdExp::Lex>>() ) {
+		auto const& [ord1,ord2] = lex->ref();
+		auto const& [ge1,gt1] = ord1.compare(solver,l1,r1);
+		if( ge1 == false ) return {false,false};
+		auto const& [ge2,gt2] = ord2.compare(solver,l2,r2);
+		if( ge2 == false ) return {ge1 && gt1, true};
+		auto const& gt1l = solver.let(Smt::BOOL,gt1);
+		return { ge1 && (gt1l || ge2), gt1l || gt2 };
+	}
+	assert(false);
+}
+
 
 #endif

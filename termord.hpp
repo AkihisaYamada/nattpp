@@ -9,7 +9,7 @@ struct TermOrder {
 	virtual int log() = 0;
 	virtual void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) = 0;
 	virtual Smt::Solver& solver() = 0;
-	virtual std::ostream& print_class( std::ostream& os ) = 0;
+	virtual std::ostream& print_extra( std::ostream& os ) = 0;
 	virtual std::ostream& print_name( std::ostream& os ) = 0;
 	virtual std::ostream& print_sym_info( std::ostream& os, std::string const& f ) = 0;
 	virtual Smt::Compare order( Exp const& l, Exp const& r ) = 0;
@@ -35,9 +35,9 @@ struct TermOrder {
 			return print_name(os);
 		});
 	}
-	Printable print_class() & {
+	Printable print_extra() & {
 		return Printable([&]( std::ostream& os )->std::ostream&{
-			return print_class(os);
+			return print_extra(os);
 		});
 	}
 	Printable print_sym_info( std::string const& f ) {
@@ -46,11 +46,11 @@ struct TermOrder {
 		});
 	}
 	virtual std::ostream& print( std::ostream& os, Trs::Sig const& sig ) {
-		os << '(' << print_class();
+		os << '(' << print_name();
 		for( auto [f,rank] : sig ) {
 			os << "\n    (" << f << print_sym_info(f) << ')';
 		}
-		return os << ')';
+		return os << print_extra() << ')';
 	}
 	Printable print( Trs::Sig const& sig ) & {
 		return Printable([&]( std::ostream& os )->std::ostream&{
@@ -121,7 +121,7 @@ public:
 		_ref->extend_sig(f,rank,heuristic);
 	}
 	std::ostream& print_name( std::ostream& os ) override { return _ref->print_name(os); }
-	std::ostream& print_class( std::ostream& os ) override { return _ref->print_class(os); }
+	std::ostream& print_extra( std::ostream& os ) override { return _ref->print_extra(os); }
 	std::ostream& print_sym_info( std::ostream& os, std::string const& f ) override { return _ref->print_sym_info(os,f); }
 	Smt::Exp mono() override { return _ref->mono(); }
 	Smt::Exp fun_triv( std::string const& f ) override { return _ref->fun_triv(f); }
@@ -154,7 +154,7 @@ public:
 	}
 	Smt::Solver& solver() override { return _ref->solver(); }
 	std::ostream& print_name( std::ostream& os ) override { return _ref->print_name(os); }
-	std::ostream& print_class( std::ostream& os ) override { return _ref->print_class(os); }
+	std::ostream& print_extra( std::ostream& os ) override { return _ref->print_extra(os); }
 	std::ostream& print_sym_info( std::ostream& os, std::string const& f ) override { return _ref->print_sym_info(os,f); }
 	Smt::Compare order( Exp const& l, Exp const& r ) override { return _ref->order(l,r); }
 	Smt::Compare co_order( Exp const& s, Exp const& t ) override { return _ref->co_order(s,t); }
@@ -192,7 +192,7 @@ public:
 	}
 	Smt::Solver& solver() override { return _ref->solver(); }
 	std::ostream& print_name( std::ostream& os ) override { return _ref->print_name(os); }
-	std::ostream& print_class( std::ostream& os ) override { return _ref->print_class(os); }
+	std::ostream& print_extra( std::ostream& os ) override { return _ref->print_extra(os); }
 	std::ostream& print_sym_info( std::ostream& os, std::string const& f ) override { return _ref->print_sym_info(os,f); }
 	Smt::Compare order( Exp const& l, Exp const& r ) override { return _ref->order(l,r); }
 	Smt::Compare co_order( Exp const& s, Exp const& t ) override { return _ref->co_order(s,t); }
@@ -229,7 +229,7 @@ public:
 	}
 	Smt::Solver& solver() override { return _ref->solver(); }
 	std::ostream& print_name( std::ostream& os ) override { return _ref->print_name(os); }
-	std::ostream& print_class( std::ostream& os ) override { return _ref->print_class(os); }
+	std::ostream& print_extra( std::ostream& os ) override { return _ref->print_extra(os); }
 	std::ostream& print_sym_info( std::ostream& os, std::string const& f ) override { return _ref->print_sym_info(os,f); }
 	Smt::Compare order( Exp const& l, Exp const& r ) override { return _ref->order(l,r); }
 	Smt::Compare co_order( Exp const& s, Exp const& t ) override { return _ref->co_order(s,t); }
@@ -252,7 +252,7 @@ public:
 	Smt::Compare co_order( Exp const& s, Exp const& t ) override { return {true,false}; }
 	Smt::Exp co_ge( Exp const& s, Exp const& t ) override { return false; }
 	std::ostream& print_name( std::ostream& os ) override { return os << "trivial-order"; }
-	std::ostream& print_class( std::ostream& os ) override { return os << "trivial-order"; }
+	std::ostream& print_extra( std::ostream& os ) override { return os; }
 	std::ostream& print_sym_info( std::ostream& os, std::string const& sig ) override { return os; }
 	Smt::Exp mono() override { return true; }
 	Smt::Exp fun_triv( std::string const& f ) override { return true; }
@@ -272,7 +272,8 @@ private:
 	Smt::Solver _solver;
 	OrdMap<Trs::Term,A> _evals;
 	Exp _name;
-	Exp _carrier;
+	Opt<Exp> _carrier;
+	Opt<Exp> _ord;
 	int _log;
 	Algebra<std::string,A> const _intp;
 	Comparer const _order, _co_order;
@@ -280,7 +281,8 @@ public:
 	Template::Deriver deriver;
 	struct Params {
 		Exp name;
-		Exp carrier;
+		Opt<Exp> carrier;
+		Opt<Exp> ord;
 		Comparer order = []( Smt::Solver& solver, A const& x, A const& y ){ return smt_order(solver,x,y); };
 		Comparer co_order = []( Smt::Solver& solver, A const& x, A const& y ){ return smt_co_order(solver,x,y); };
 		Exp temp;
@@ -293,6 +295,7 @@ public:
 		_solver(std::move(p.solver)),
 		_name(std::move(p.name)),
 		_carrier(std::move(p.carrier)),
+		_ord(std::move(p.ord)),
 		_log(p.log),
 		deriver(std::move(p.temp),_solver,std::move(p.mono),p.log),
 		_intp(deriver.derive(std::forward<I>(base))),
@@ -358,8 +361,10 @@ assert(false);
 //		auto sort = solver().logic().base_sort();
 //		return solver().expand(la.vars().quantify(sort, cond.imp(la.gt_exp(ra))));
 	}
-	std::ostream& print_class( std::ostream& os ) override {
-		return os << "intp-order " << _carrier;
+	std::ostream& print_extra( std::ostream& os ) override {
+		_carrier >>= [&]( auto const& e ){ os << "\n    :carrier " << e << std::flush; };
+		_ord >>= [&]( auto const& e ){ os << "\n    :order " << e << std::flush; };
+		return os;
 	}
 	std::ostream& print_name( std::ostream& os ) override {
 		return os << _name;
@@ -437,8 +442,8 @@ public:
 	std::ostream& print_name( std::ostream& os ) override {
 		return os << "path-order " << _weight->print_name();
 	}
-	std::ostream& print_class( std::ostream& os ) override {
-		return os << "path-order " << _weight->print_class();
+	std::ostream& print_extra( std::ostream& os ) override {
+		return os << _weight->print_extra();
 	}
 	std::ostream& print_sym_info( std::ostream& os, std::string const& f ) override;
 	Smt::Solver& solver() override {

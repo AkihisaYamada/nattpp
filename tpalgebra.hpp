@@ -99,7 +99,7 @@ public:
 		};
 	}
 	static BTree of( Exp const& e ) {
-		if( e.fun() == "tp" ) {
+		if( e.fun() == "cons" ) {
 			if( e.args().size() != 2 ) throw Error("#btree:of","\"wrong arity on tp\"",std::to_string(e.args().size()));
 			return {of(e.arg(0)),of(e.arg(1))};
 		}
@@ -308,8 +308,9 @@ inline OrdExp OrdExp::of( Exp const& e ) {
 	} else if( f == "lex" ) {
 		if( args.size() != 2 ) throw Error("#ord-exp",e);
 		return Lex(of(args[0]),of(args[1]));
+	} else {
+		throw Error("#order-exp:of","\"malformed\"",e);
 	}
-	assert(false);
 }
 
 template<typename T>

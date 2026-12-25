@@ -481,7 +481,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		proc, log_key(log);
 		set_log();
 		return DerivedTermOrder<Poly>::make_unique(Poly::POS_ALGEBRA,{
-			.name="mono-sum", .carrier="pos",
+			.name="mono-sum",
 			.temp=Template::MONO_SUM,
 			.solver=std::move(smt),
 			.mono=true,
@@ -491,7 +491,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		proc, log_key(log);
 		set_log();
 		return DerivedTermOrder<Poly>::make_unique(Poly::POS_ALGEBRA,{
-			.name="mono-poly2", .carrier="pos",
+			.name="mono-poly2",
 			.temp=Template::MONO_POLY2,
 			.solver=std::move(smt),
 			.mono=true,
@@ -501,7 +501,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		proc, log_key(log);
 		set_log();
 		return DerivedTermOrder<Poly>::make_unique(Poly::POS_ALGEBRA,{
-			.name="sum", .carrier="pos",
+			.name="sum",
 			.temp=Template::SUM,
 			.solver=std::move(smt),
 			.log=log
@@ -512,7 +512,6 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		return DerivedTermOrder<BTree<Poly>>::make_unique(
 			tuple_algebra<Range,Poly>({Range::POS,Range::POS}), {
 				.name="mat2b",
-				.carrier=Exp{"cons","pos","pos"},
 				.temp=Template::MAT2B,
 				.solver=std::move(smt),
 				.log=log
@@ -524,7 +523,6 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		return DerivedTermOrder<BTree<Poly>>::make_unique(
 			tuple_algebra<Range,Poly>({Range::POS,Range::POS}), {
 				.name="mat2n",
-				.carrier=Exp{"cons","pos","pos"},
 				.temp=Template::MAT2N,
 				.solver=std::move(smt),
 				.log=log
@@ -535,7 +533,6 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		set_log();
 		return DerivedTermOrder<MPoly>::make_unique(MPoly::POS_ALGEBRA,{
 			.name="max",
-			.carrier="pos",
 			.temp=Template::MAX,
 			.solver=std::move(smt),
 			.log=log
@@ -545,7 +542,6 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		set_log();
 		return DerivedTermOrder<MPoly>::make_unique(MPoly::POS_ALGEBRA,{
 			.name="maxsum",
-			.carrier="pos",
 			.temp=Template::MAXSUM,
 			.solver=std::move(smt),
 			.log=log
@@ -555,7 +551,6 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		set_log();
 		return DerivedTermOrder<MPoly>::make_unique(MPoly::POS_ALGEBRA,{
 			.name="imax",
-			.carrier="pos",
 			.temp=Template::IMAX,
 			.solver=std::move(smt),
 			.log=log
@@ -565,7 +560,6 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		set_log();
 		return DerivedTermOrder<MPoly>::make_unique(MPoly::POS_ALGEBRA,{
 			.name="imaxsum",
-			.carrier="pos",
 			.temp=Template::IMAXSUM,
 			.solver=std::move(smt),
 			.log=log
@@ -608,15 +602,18 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "template" ) {
 		Exp ranexp = proc.get_arg();
 		Exp exp = proc.get_arg();
-		Opt<OrdExp> ordexpo;
+		Opt<Exp> ordexpo;
 		proc, log_key(log) || mono_key ||
-			Exp::OnKey("order") / [&]( Exp const& oexp ){ ordexpo = {OrdExp::of(oexp)}; };
+			Exp::OnKey("order") / [&]( Exp const& oexp ){ ordexpo = {oexp}; };;
 		set_log();
 		return DerivedTermOrder<BTree<MPoly>>::make_unique(
-			tuple_algebra<Range,MPoly>(Range::of(ranexp)), {
-				.name="custom-template",
-				.carrier=ranexp,
-				.order = [ordexp=ordexpo.value_or(OrdExp::Ge())](
+			tuple_algebra<Range,MPoly>(BTree<Range>::of(ranexp)), {
+				.name=Exp{"custom-template"},
+				.carrier=Opt<Exp>{ranexp},
+				.ord = ordexpo,
+				.order = [
+					ordexp = ordexpo | Cases{ OrdExp::of, []{ return OrdExp{OrdExp::Ge()}; } }
+				](
 					Smt::Solver& solver, BTree<MPoly> const& l, BTree<MPoly> const& r
 				){
 					return ordexp.order(solver,l,r);

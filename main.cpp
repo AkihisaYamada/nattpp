@@ -112,6 +112,37 @@ int main( int argc, char* argv[] ) try {
 		};
 		return print_map.gets(argv[i]) | [&]{ throw Error("#main","\"unknown print option\"",argv[i]); };
 	};
+	static auto read_strategy = [&]( Reader& reader ){
+		while( reader.opens() ) {
+			if( reader.reads_sym("rule-remover") ) {
+				auto& spec = rulerem_specs.emplace_back(reader.read_exp());
+				for(;;) {
+					if( reader.reads_key(":smt") ) {
+						spec.smt.emplace(reader.read_exp());
+					} else {
+						break;
+					}
+				}
+			} else if( reader.reads_sym("dp-remover") ) {
+				auto& spec = dprem_specs.emplace_back(reader.read_exp());
+				for(;;) {
+					if( reader.reads_key(":usable") ) {
+						spec.usable = reader.read_bool();
+					} else if( reader.reads_key(":edge") ) {
+						spec.edge = reader.read_bool();
+					} else if( reader.reads_key(":smt") ) {
+						spec.smt.emplace(reader.read_exp());
+					} else {
+						break;
+					}
+				}
+			} else {
+				throw reader.error("#syntax","\"malformed strategy\"");
+			}
+			reader.close();
+		}
+		reader.eof();
+	};
 	OrdMap<std::string,std::pair<std::string,std::function<void(void)>>> map = {
 		{ "-q", { ":\tquiet mode", [&]{
 			print_problem = print_proofs = print_steps = print_freezed = print_dp = print_on_fail = false;
@@ -165,35 +196,14 @@ int main( int argc, char* argv[] ) try {
 			default_strategy = false;
 			require_arg();
 			auto reader = Reader(argv[i]);
-			while( reader.opens() ) {
-				if( reader.reads_sym("rule-remover") ) {
-					auto& spec = rulerem_specs.emplace_back(reader.read_exp());
-					for(;;) {
-						if( reader.reads_key(":smt") ) {
-							spec.smt.emplace(reader.read_exp());
-						} else {
-							break;
-						}
-					}
-				} else if( reader.reads_sym("dp-remover") ) {
-					auto& spec = dprem_specs.emplace_back(reader.read_exp());
-					for(;;) {
-						if( reader.reads_key(":usable") ) {
-							spec.usable = reader.read_bool();
-						} else if( reader.reads_key(":edge") ) {
-							spec.edge = reader.read_bool();
-						} else if( reader.reads_key(":smt") ) {
-							spec.smt.emplace(reader.read_exp());
-						} else {
-							break;
-						}
-					}
-				} else {
-					throw reader.error("#syntax","\"malformed strategy\"");
-				}
-				reader.close();
-			}
-			reader.eof();
+			read_strategy(reader);
+		}}},
+		{ "-S", { "<file>:\t read strategy from file", [&]{
+			default_strategy = false;
+			require_arg();
+			auto fis = std::ifstream(argv[i]);
+			auto reader = Reader(fis);
+			read_strategy(reader);
 		}}},
 		{ "-dp", { ":\tcompute dependency pairs", [&]{
 			use_dp = true;

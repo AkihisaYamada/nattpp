@@ -281,8 +281,8 @@ public:
 	struct Params {
 		Exp name;
 		Exp carrier;
-		Comparer order = []( Smt::Solver& sol, auto const& l, auto const& r ){ return l.order(r,sol); };
-		Comparer co_order = []( Smt::Solver& sol, auto const& l, auto const& r ){ return l.co_order(r,sol); };
+		Comparer order = []( Smt::Solver& solver, A const& x, A const& y ){ return smt_order(solver,x,y); };
+		Comparer co_order = []( Smt::Solver& solver, A const& x, A const& y ){ return smt_co_order(solver,x,y); };
 		Exp temp;
 		Smt::Solver solver;
 		Smt::Exp mono = false;
@@ -299,9 +299,11 @@ public:
 		_order(std::move(p.order)),
 		_co_order(std::move(p.co_order)) {
 	}
-	template<typename I>
-	static std::unique_ptr<DerivedTermOrder> make_unique( I&& base, Params&& p ) {
-		return std::make_unique<DerivedTermOrder>(std::forward<I>(base),std::move(p));
+	static std::unique_ptr<DerivedTermOrder> make_unique( Algebra<Template::Sym,A>const& base, Params&& p ) {
+		return std::make_unique<DerivedTermOrder>(base,std::move(p));
+	}
+	static std::unique_ptr<DerivedTermOrder> make_unique( Algebra<Template::Sym,A>&& base, Params&& p ) {
+		return std::make_unique<DerivedTermOrder>(std::move(base),std::move(p));
 	}
 	void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) override {
 		deriver.extend_sig(f,rank,heuristic);
@@ -333,7 +335,7 @@ public:
 		if( _log & SEP ) {
 			std::cerr << "; (< " << s << ' ' << t << ")\n;   " << si << "\n;   " << ti << std::endl;
 		}
-		return si.co_ge(ti);
+		return smt_co_ge(_solver,si,ti);
 	}
 	Smt::Exp gt_if( Exp const& l, Exp const& r, Exp const& t ) override {
 		auto const& [f,rs] = r.ref();
@@ -350,7 +352,7 @@ assert(false);
 					<< rs[i] << ' ' << ts[i] << ") (> " << l << ' ' << r << ")))" << std::endl;
 			}
 			A& ti = intp(ts[i]), ri = intp(rs[i]);
-			ret = ret || arg_used(f,i) && la.gt_cond(ra,ri,ti);
+			ret = ret || arg_used(f,i) && smt_gt_cond(la,ra,ri,ti);
 		}
 		return ret;
 //		auto sort = solver().logic().base_sort();

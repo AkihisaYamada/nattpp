@@ -239,18 +239,18 @@ struct Exp : Term<std::string> {
 		return is_unapplied() >>= ::is_bool;
 	}
 	bool as_bool() const& {
-		return is_bool() | [&]{ throw Error("#expected-bool",*this); };
+		return is_bool() | [&]{ throw Error("#exp","\"expected bool\"",*this); };
 	}
 	Opt<ulong> is_nat() const& {
 		return is_unapplied() >>= ::is_nat;
 	}
 	ulong as_nat() const& {
-		return is_nat() | [&]{ throw Error("#expected-nat",*this); };
+		return is_nat() | [&]{ throw Error("#exp","\"expected nat\"",*this); };
 	}
 	ulong as_nat( std::function<bool(ulong)> const& test ) const& {
 		auto ret = as_nat();
 		if( test(ret) ) return ret;
-		throw Error("#nat-out-of-range",*this);
+		throw Error("#exp","\"nat out of range\"",*this);
 	}
 	class Proc;
 	Proc proc() const;

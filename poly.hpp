@@ -141,17 +141,6 @@ public:
 	friend Poly& operator*=( Poly& p1, Poly const& p2 ) {
 		return p1 = p1 * p2;
 	}
-	Smt::Exp ge( Poly const& p2 ) const;
-	Smt::Exp gt( Poly const& p2 ) const;
-	/** Establishes x > y, assuming x >= y and s >= t.
-	 * Meaningful only if y and t are constant, otherwise false.
-	 */
-	Smt::Exp gt_cond( Poly const& y, Poly const& s, Poly const& t ) const;
-	Smt::Exp co_ge( Poly const& p2 ) const;
-	Smt::Compare order( Poly const& p2, Smt::Solver& solver ) const;
-	Smt::Compare co_order( Poly const& y, Smt::Solver& solver ) const {
-		return order(y,solver);
-	}
 	Smt::PreExp as_smt() &;
 	Smt::PreExp ge_exp( Poly& y ) & {
 		return as_smt().ge(y.as_smt());
@@ -165,6 +154,29 @@ public:
 	static Algebra<Template::Sym,Poly> const POS_ALGEBRA;
 	static int test();
 };
+template<>
+Smt::Exp smt_ge( Poly const& x, Poly const& y );
+template<>
+Smt::Exp smt_gt( Poly const& x, Poly const& y );
+template<>
+inline Smt::Exp smt_co_ge( Poly const& x, Poly const& y ) {
+	return smt_gt(y,x);
+}
+template<>
+Smt::Compare smt_order( Poly const& x, Poly const& y );
+template<>
+Smt::Compare smt_order( Poly const& x, Poly const& y );
+template<>
+inline Smt::Compare smt_co_order( Poly const& x, Poly const& y ) {
+	return smt_order(x,y);
+}
+/** Establishes x > y, assuming x >= y and s >= t.
+ * Meaningful only if y and t are constant, otherwise false.
+ */
+Smt::Exp smt_gt_cond( Poly const& x, Poly const& y, Poly const& s, Poly const& t );
+
+template<>
+Smt::Compare smt_order( Smt::Solver& solver, MPoly const& x, MPoly const& y );
 
 struct MPoly {
 private:
@@ -184,13 +196,6 @@ public:
 	friend MPoly operator+( MPoly const& x, MPoly const& y );
 	friend MPoly operator*( MPoly const& x, MPoly const& y );
 	friend MPoly& max_eq( MPoly& x, MPoly const& y );
-	Smt::Exp ge( MPoly const& x ) const;
-	Smt::Exp gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) const;
-	Smt::Exp co_ge( MPoly const& y ) const;
-	Smt::Compare order( MPoly const& y, Smt::Solver& solver ) const;
-	Smt::Compare co_order( MPoly const& y, Smt::Solver& solver ) const {
-		return order(y,solver);
-	}
 	void memoize( Smt::Solver& solver )& {
 		for( auto& p : _set ) {
 			p.memoize(solver);
@@ -216,6 +221,23 @@ inline MPoly& max_eq( MPoly& x, MPoly const& y ) {
 	}
 	return x;
 }
+template<>
+inline Smt::Exp smt_eq( MPoly const& x, MPoly const& y ) {
+	throw Error("#max-poly:smt_eq","not implemented");
+}
+template<>
+Smt::Exp smt_ge( MPoly const& x, MPoly const& y );
+template<>
+Smt::Exp smt_co_ge( MPoly const& x, MPoly const& y );
+template<>
+Smt::Compare smt_order( Smt::Solver& solver, MPoly const& x, MPoly const& y );
+template<>
+inline Smt::Compare smt_co_order( Smt::Solver& solver, MPoly const& x, MPoly const& y ) {
+	return smt_order(solver,y,x);
+}
+template<>
+Smt::Exp smt_gt_cond( MPoly const& x, MPoly const& y, MPoly const& s, MPoly const& t );
+
 
 std::ostream& operator<<( std::ostream& os, Poly::Sig const& f );
 

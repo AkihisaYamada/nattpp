@@ -155,19 +155,19 @@ static Smt::Exp order_sub( Poly const& p1, Poly const& p2 ) {
 	return ge;
 }
 
-Smt::Exp Poly::ge( Poly const& y ) const {
-	return order_sub(*this,y) && (*this)[{}].as_post().ge(y[{}].as_post());
+template<>
+Smt::Exp smt_ge( Poly const& x, Poly const& y ) {
+	return order_sub(x,y) && x[{}].as_post().ge(y[{}].as_post());
 }
-Smt::Exp Poly::gt( Poly const& y ) const {
-	return order_sub(*this,y) && (*this)[{}].as_post().gt(y[{}].as_post());
+template<>
+Smt::Exp smt_gt( Poly const& x, Poly const& y ) {
+	return order_sub(x,y) && x[{}].as_post().gt(y[{}].as_post());
 }
-Smt::Exp Poly::co_ge( Poly const& y ) const {
-	return order_sub(y,*this) && y[{}].as_post().gt((*this)[{}].as_post());
-}
-Smt::Compare Poly::order( Poly const& y, Smt::Solver& solver ) const {
-	auto const& xc = (*this)[{}].as_post();
+template<>
+Smt::Compare smt_order( Poly const& x, Poly const& y ) {
+	auto const& xc = x[{}].as_post();
 	auto const& yc = y[{}].as_post();
-	return { order_sub(*this,y) && xc.ge(yc), xc.gt(yc) };
+	return { order_sub(x,y) && xc.ge(yc), xc.gt(yc) };
 }
 Smt::Exp Poly::bounded_below() const {
 	Smt::Exp ret = true;
@@ -196,12 +196,12 @@ Smt::Exp Poly::bounded_above() const {
 	return ret;
 }
 
-Smt::Exp Poly::gt_cond( Poly const& y, Poly const& s, Poly const& t ) const {
+Smt::Exp smt_gt_cond( Poly const& x, Poly const& y, Poly const& s, Poly const& t ) {
 	return y.bounded_above() && [&]{
 		return t.bounded_below() && [&]{
 			auto const& yc = y[{}].as_post(), sc = s[{}].as_post(), tc = t[{}].as_post();
 			if( s.is_const() ) return !sc.ge(tc);
-			return order_sub(*this,s) && (operator[]({}).as_post() + tc).gt(yc + sc);
+			return order_sub(x,s) && (x[{}].as_post() + tc).gt(yc + sc);
 		};
 	};
 }
@@ -300,55 +300,59 @@ MPoly ite( MPoly const& cm, MPoly const& tm, MPoly const& em ) {
 	}
 	return ret;
 }
-Smt::Exp MPoly::ge( MPoly const& y ) const {
-	return Smt::Exp::conj( y._set, [&]( auto const& yp ){
-		return Smt::Exp::disj( _set, [&]( auto const& xp ){ return xp.ge(yp); } );
+template<>
+Smt::Exp smt_ge( MPoly const& x, MPoly const& y ) {
+	return Smt::Exp::conj( y.set(), [&]( auto const& yp ){
+		return Smt::Exp::disj( x.set(), [&]( auto const& xp ){ return smt_ge(xp,yp); } );
 	} );
 }
-Smt::Exp MPoly::co_ge( MPoly const& y ) const {
-	return Smt::Exp::conj( _set, [&]( auto const& xp ){
-		return Smt::Exp::disj( y._set, [&]( auto const& yp ){ return xp.co_ge(yp); } );
+template<>
+Smt::Exp smt_co_ge( MPoly const& x, MPoly const& y ) {
+	return Smt::Exp::conj( x.set(), [&]( auto const& xp ){
+		return Smt::Exp::disj( y.set(), [&]( auto const& yp ){ return smt_co_ge(xp,yp); } );
 	} );
 }
 
-Smt::Compare MPoly::order( MPoly const& y, Smt::Solver& solver ) const {
+template<>
+Smt::Compare smt_order( Smt::Solver& solver, MPoly const& x, MPoly const& y ) {
 	Smt::Exp ge_all = true, gt_all = true;
-	for( auto const& yp : y._set ){
+	for( auto const& yp : y.set() ){
 		Smt::Exp some_ge = false, some_gt = false;
-		for( auto const& xp : _set ){
+		for( auto const& xp : x.set() ){
 			auto sub = solver.let(Smt::BOOL,order_sub(xp,yp));
 			auto const& c1 = solver.expand(xp[{}]);
 			auto const& c2 = solver.expand(yp[{}]);
-			some_ge = some_ge || sub && c1.ge(c2);
-			some_gt = some_gt || sub && c1.gt(c2);
+			some_ge = some_ge || sub && smt_ge(c1,c2);
+			some_gt = some_gt || sub && smt_gt(c1,c2);
 		}
 		ge_all = ge_all && some_ge;
 		gt_all = gt_all && some_gt;
 	}
 	return {ge_all,gt_all};
 }
-Smt::Exp MPoly::gt_cond( MPoly const& y, MPoly const& s, MPoly const& t ) const {
+template<>
+Smt::Exp smt_gt_cond( MPoly const& x, MPoly const& y, MPoly const& s, MPoly const& t ) {
 	// max s ≥ max t ⟹ max x > max y
 	// (∀tp. ∃sp. sp ≥ tp) ⟹ ∀yp. ∃xp. xp > yp
 	// ∀yp. ∃xp. (∀tp. ∃sp. sp ≥ tp) ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. (∃sp. sp ≥ tp) ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. ∀sp. sp ≥ tp ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. ∀sp. xp + tp > sp + yp (sufficient)
-	return Smt::Exp::conj( y._set, [&]( auto const& yp ){
-		return Smt::Exp::disj( _set, [&]( auto const& xp ){
-			Smt::Exp ret = xp.gt(yp);// unconditional
+	return Smt::Exp::conj( y.set(), [&]( auto const& yp ){
+		return Smt::Exp::disj( x.set(), [&]( auto const& xp ){
+			Smt::Exp ret = smt_gt(xp,yp);// unconditional
 			if( ret == true || !yp.is_const() ) { // give up using the condition
 				return ret;
 			}
 			// if yp is constant yc, try to use the conditions
 			auto const& yc = yp[{}].as_post();
-			for( auto const& tp : t._set ) {
+			for( auto const& tp : t.set() ) {
 				// ∀sp. sp ≥ tp ⟹ xp > yp
 				// if tp is bounded from below by tc, utilize it by
 				// ∀sp. xp + tc > sp + yc
 				ret = ret || tp.bounded_below() && [&]{
 					auto const& tc = tp[{}].as_post();
-					return Smt::Exp::conj( s._set, [&]( auto const& sp ){
+					return Smt::Exp::conj( s.set(), [&]( auto const& sp ){
 						auto const& sc = sp[{}].as_post();
 						if( sp.is_const() ) {// constant >= constant is useful only when it is false
 							return !sc.ge(tc);
@@ -431,7 +435,7 @@ int Poly::test() {
 	cout << "Smt order exp: " << p.vars().quantify(Smt::INT,ppost) << " --> " << z3.expand(p.as_smt()) << endl;
 	p.memoize(z3);
 	q.memoize(z3);
-	cout << "Smt order: " << p.ge(q) << endl;
+	cout << "Smt order: " << smt_ge(p,q) << endl;
 
 	return 0;
 }

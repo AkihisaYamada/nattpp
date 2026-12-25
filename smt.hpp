@@ -289,6 +289,10 @@ public:
 		Exp ge( Exp const& y ) const;
 		Exp gt( Exp const& y ) const;
 		Exp lt( Exp const& y ) const;
+		Compare order( Exp const& y ) const {
+			if( *this == y ) return { true, false };
+			return {ge(y),gt(y)};
+		}
 		Exp operator!() const;
 		Exp operator-() const;
 		friend Exp operator+( Exp const& x, Exp const& y );
@@ -296,7 +300,6 @@ public:
 		Exp cons( Exp const& y ) const {
 			return Term<Fun>(CONS,*this,y);
 		}
-		Compare order( Exp const& y ) const;
 		Exp separate( Exp const& y ) const;
 		::Exp exp() const;
 		static Exp disj( auto i, auto const& end, auto const& f ) {
@@ -624,10 +627,71 @@ inline Smt::Sort::Sort( Sort const& x, Sort const& y ) : _un(Shared<_Cons>::make
 inline OptShared<Smt::Sort::_Cons> Smt::Sort::cons() const & {
 	return _un.gets<Shared<_Cons>>() >>= [](auto ref)->OptShared<_Cons>{ return {ref}; };
 }
-inline Smt::Compare Smt::Exp::order( Smt::Exp const& y ) const {
-	if( *this == y ) return { true, false };
-	return {this->ge(y),this->ge(y)};
+
+/** Generic template for SMT comparision */
+template<typename T>
+Smt::Exp smt_eq( T const& x, T const& y ) = delete;
+/** Generic template for SMT comparision */
+template<typename T>
+Smt::Exp smt_ge( T const& x, T const& y ) = delete;
+/** Generic template for SMT comparision */
+template<typename T>
+Smt::Exp smt_gt( T const& x, T const& y ) = delete;
+/** Generic template for SMT comparision */
+template<typename T>
+Smt::Exp smt_co_ge( T const& x, T const& y ) = delete;
+/** Generic template for SMT comparision */
+template<typename T>
+Smt::Exp smt_gt_cond( T const& x, T const& y, T const& s, T const& t ) = delete;
+/** Generic template for SMT comparision */
+template<typename T>
+Smt::Compare smt_order( T const& x, T const& y ) = delete;
+/** Generic template for SMT comparison */
+template<typename T>
+Smt::Compare smt_co_order( T const& x, T const& y ) = delete;
+
+template<>
+inline Smt::Exp smt_eq( Smt::Exp const& x, Smt::Exp const& y ) {
+	return x.eq(y);
 }
+template<>
+inline Smt::Exp smt_ge( Smt::Exp const& x, Smt::Exp const& y ) {
+	return x.ge(y);
+}
+template<>
+inline Smt::Exp smt_gt( Smt::Exp const& x, Smt::Exp const& y ) {
+	return x.gt(y);
+}
+template<>
+inline Smt::Exp smt_co_ge( Smt::Exp const& x, Smt::Exp const& y ) {
+	return !x.ge(y);
+}
+template<>
+inline Smt::Compare smt_order( Smt::Exp const& x, Smt::Exp const& y ) {
+	if( x == y ) return { true, false };
+	return {x.ge(y),x.gt(y)};
+}
+/** Generic template for solver-aware SMT comparision */
+template<typename T>
+Smt::Exp smt_ge( Smt::Solver& solver, T const& x, T const& y ) {
+	return smt_ge(x,y);
+}
+/** Generic template for solver-aware SMT comparision */
+template<typename T>
+Smt::Exp smt_co_ge( Smt::Solver& solver, T const& x, T const& y ) {
+	return smt_co_ge(x,y);
+}
+/** Generic template for solver-aware SMT comparision */
+template<typename T>
+Smt::Compare smt_order( Smt::Solver& solver, T const& x, T const& y ) {
+	return smt_order(x,y);
+}
+/** Generic template for solver-aware SMT comparision */
+template<typename T>
+Smt::Compare smt_co_order( Smt::Solver& solver, T const& x, T const& y ) {
+	return smt_co_order(x,y);
+}
+
 struct Smt::PreExp::App {
 	std::string fun;
 	std::vector<PreExp> args;

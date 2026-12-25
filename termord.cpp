@@ -1,9 +1,9 @@
 #include<sstream>
-#include "termord.hpp"
 #include "template.hpp"
 #include "poly.hpp"
 #include "reach.hpp"
 #include "tpalgebra.hpp"
+#include "termord.hpp"// Should be included after template specializations occur!
 
 using namespace std;
 
@@ -509,7 +509,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "mat2b" ) {
 		proc, log_key(log);
 		set_log();
-		return DerivedTermOrder<TupleVal<Poly>>::make_unique(
+		return DerivedTermOrder<BTree<Poly>>::make_unique(
 			tuple_algebra<Range,Poly>({Range::POS,Range::POS}), {
 				.name="mat2b",
 				.carrier=Exp{"cons","pos","pos"},
@@ -521,7 +521,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "mat2n" ) {
 		proc, log_key(log);
 		set_log();
-		return DerivedTermOrder<TupleVal<Poly>>::make_unique(
+		return DerivedTermOrder<BTree<Poly>>::make_unique(
 			tuple_algebra<Range,Poly>({Range::POS,Range::POS}), {
 				.name="mat2n",
 				.carrier=Exp{"cons","pos","pos"},
@@ -573,7 +573,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "sum_negsum" ) {
 		proc, log_key(log);
 		set_log();
-		return DerivedTermOrder<TupleVal<MPoly>>::make_unique(
+		return DerivedTermOrder<BTree<MPoly>>::make_unique(
 			tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), {
 				.name="sum_negsum",
 				.carrier=Exp{"cons","pos","neg"},
@@ -585,7 +585,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "imaxsum_negsum" ) {
 		proc, log_key(log);
 		set_log();
-		return DerivedTermOrder<TupleVal<MPoly>>::make_unique(
+		return DerivedTermOrder<BTree<MPoly>>::make_unique(
 			tuple_algebra<Range,MPoly>({Range::POS,Range::NEG}), {
 				.name="imaxsum_negsum",
 				.carrier=Exp{"cons","pos","neg"},
@@ -597,7 +597,7 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "full_neg" ) {
 		proc, log_key(log);
 		set_log();
-		return DerivedTermOrder<TupleVal<Poly>>::make_unique(
+		return DerivedTermOrder<BTree<Poly>>::make_unique(
 			tuple_algebra<Range,Poly>({Range::FULL,Range::NEG}), {
 			.name="full_neg",
 			.carrier=Exp{"cons","full","neg"},
@@ -608,13 +608,19 @@ std::unique_ptr<TermOrder> TermOrder::make(
 	} else if( f == "template" ) {
 		Exp ranexp = proc.get_arg();
 		Exp exp = proc.get_arg();
-		Opt<Exp> ordexp;
-		proc, log_key(log) || mono_key || Exp::OnKey("order") / [&]( Exp const& oexp ){ ordexp = {oexp}; };
+		Opt<OrdExp> ordexpo;
+		proc, log_key(log) || mono_key ||
+			Exp::OnKey("order") / [&]( Exp const& oexp ){ ordexpo = {OrdExp::of(oexp)}; };
 		set_log();
-		return DerivedTermOrder<TupleVal<MPoly>>::make_unique(
+		return DerivedTermOrder<BTree<MPoly>>::make_unique(
 			tuple_algebra<Range,MPoly>(Range::of(ranexp)), {
 				.name="custom-template",
 				.carrier=ranexp,
+				.order = [ordexp=ordexpo.value_or(OrdExp::Ge())](
+					Smt::Solver& solver, BTree<MPoly> const& l, BTree<MPoly> const& r
+				){
+					return ordexp.order(solver,l,r);
+				},
 				.temp=exp,
 				.solver=std::move(smt),
 				.mono=mono,
@@ -632,10 +638,11 @@ std::unique_ptr<TermOrder> TermOrder::make(
 		auto worder = w ?
 				(std::unique_ptr<TermOrder>)MemoizedTermOrder::make_unique(make(*w,std::move(smt),log)) :
 				std::make_unique<TrivOrder>(std::move(smt));
-		auto sorder = status | [&]{ return
-				PathOrder::StatusFun( [](std::string const& f, Trs::Rank const& rank ){
-					return PathOrder::Status::Mapped(rank.arity,PathOrder::Collapse::AUTO);
-				} ); };
+		auto sorder = status | [&]{
+			return PathOrder::StatusFun( [](std::string const& f, Trs::Rank const& rank ){
+				return PathOrder::Status::Mapped(rank.arity,PathOrder::Collapse::AUTO);
+			} ); 
+		};
 		return std::make_unique<PathOrder>( std::move(worder), std::move(sorder), log );
 	} else {
 		throw Error("#unknown-order",x);

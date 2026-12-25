@@ -583,5 +583,5 @@ void Template::test() {
 	mfxy.memoize(z3);
 	auto xi = mat_intp(Exp("x"));
 	xi.memoize(z3);
-	cout << "(<=? " << fxy << " x) : " << mfxy.order(xi,z3) << endl;
+	cout << "(<=? " << fxy << " x) : " << smt_order(z3,mfxy,xi) << endl;
 }

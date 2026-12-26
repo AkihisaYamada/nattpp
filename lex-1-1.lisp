@@ -1,3 +1,4 @@
+(dp-remover sum)
 (dp-remover
  (template (cons pos pos)
   (cons (+ (args + (car arg)) (var :constrain (>= _ 0)))

@@ -24,12 +24,12 @@ if [ $1 == '-p' ]; then
 	export jobpath=$(realpath $1)
 	shift
 	mkdir $jobpath
-	mkdir $jobpath/results
-	mkdir $jobpath/proofs
-	export csv=$jobpath/results/result.csv
+	resultdir=$jobpath/results
+	mkdir $resultdir
 	export proofdir=$jobpath/proofs
+	mkdir $proofdir
 else
-	export csv=result.csv
+	resultdir=$binpath
 	export proofdir=
 fi
 
@@ -39,11 +39,14 @@ shift
 export config=$1
 shift
 
-
 if [[ -z $config ]]
-then export participant=$solver
-else export participant=${solver}_$config
+then
+	export participant=$solver
+else
+	export participant=${solver}_$config
 fi
+
+export csv=$resultdir/$participant.csv
 
 echo benchmark,solver,configuration,status,result,wallclock time > $csv
 

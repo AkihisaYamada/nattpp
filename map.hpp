@@ -28,14 +28,20 @@ public:
 		return {};
 	}
 	template<typename L>
+	T& get( L&& k ) & {
+		return gets(std::forward<L>(k)) | []{ assert(false); };
+	}
+	template<typename L>
 	Opt<T const&> gets( L&& k ) const & {
 		if( auto it = M::find(std::forward<L>(k)); it != end() ) {
 			return it->second;
 		}
 		return {};
 	}
-	Opt<T&> gets( K const& k ) & { return gets<K const&>(k); }
-	Opt<T const&> gets( K const& k ) const & { return gets<K const&>(k); }
+	template<typename L>
+	T const& get( L&& k ) const& {
+		return gets(std::forward<L>(k)) | []{ assert(false); };
+	}
 	T& operator[]( K const& k ) & { return M::operator[](k); }
 	T const& operator[]( K const& k ) const & { return M::operator[](k); }
 	void merge(Map& other) { M::merge(static_cast<M&>(other)); }

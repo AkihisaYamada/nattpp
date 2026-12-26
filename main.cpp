@@ -76,7 +76,6 @@ int main( int argc, char* argv[] ) try {
 	bool print_proofs = true;
 	bool print_freezed = true;
 	bool print_maxsym = false;
-	bool print_dp = false;
 	bool print_dg = false;
 	bool print_usables = false;
 	bool print_on_fail = false;
@@ -145,7 +144,7 @@ int main( int argc, char* argv[] ) try {
 	};
 	OrdMap<std::string,std::pair<std::string,std::function<void(void)>>> map = {
 		{ "-q", { ":\tquiet mode", [&]{
-			print_problem = print_proofs = print_steps = print_freezed = print_dp = print_on_fail = false;
+			print_problem = print_proofs = print_steps = print_freezed = print_on_fail = false;
 		}}},
 		{ "-order-some", { ":\torder some rule", [&]{
 			if( mode != UNSET ) throw Error("#duplicate-mode",argv[i]);
@@ -372,10 +371,10 @@ int main( int argc, char* argv[] ) try {
 			auto& dg = p.components.front().graph;
 			if( print_proofs ) {
 				*prf << "(dps";
-				for( auto const& [i,js] : dg ) {
-					auto const& [l,r,w] = *ASSERTED(p.rules.gets(i));
+				for( ruleId i : p.dp_ids ) {
+					auto const& [l,r,w] = p.rules.gets(i) | [&]{ throw Error("#fatal","\"dp not found\"",std::to_string(i)); };
 					*prf << "\n (dp " << l << ' ' << r << " :number " << i;
-					if( print_dg ) *prf << " :edges (" << print_list(js) << ')';
+					if( print_dg ) *prf << " :edges (" << print_list(dg.get(i)) << ')';
 					*prf << ')' << flush;
 				}
 				*prf << ')' << endl;
@@ -481,7 +480,7 @@ int main( int argc, char* argv[] ) try {
 					for( auto i : remdps ) {
 						mid(i);
 						comp.graph.erase(i);
-						p.erase_rule(i);
+						p.erase_dp(i);
 					}
 					post(usables);
 				} );

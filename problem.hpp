@@ -20,7 +20,8 @@ struct Problem : public Trs {
 		TRS,
 		SRS,
 	} format;
-	Set<ruleId> rule_ids;// ids of original rules. will be set in DP mode
+	OrdSet<ruleId> rule_ids;// ids of original rules
+	OrdSet<ruleId> dp_ids;// ids of dps
 	Map<ruleId,Set<ruleId>> uses_map;// will be ready by make_dps
 	Map<ruleId,Shared<Set<ruleId>>> dp_use_map;// will be ready by make_dps
 	struct Component {
@@ -43,18 +44,26 @@ public:
 	Problem( std::istream& is );
 	void insert_rule( Trs::Rule const& rule, ruleId rule_ind ) &;
 	void insert_rule( Trs::Rule const& rule ) &;
+	void erase_rule( ruleId rule_id ) & {
+		Trs::erase_rule(rule_id);
+		rule_ids.erase(rule_id);
+	}
+	void erase_dp( ruleId dp_id ) & {
+		Trs::erase_rule(dp_id);
+		dp_ids.erase(dp_id);
+	}
 	void make_dps( uint8_t edge_len ) &;
 	bool decomp_sccs() &;
 	void init_uses() &;
 	std::ostream& print( std::ostream& os ) const &;
 	bool reads_sym_decl( ::Reader& eis ) &;
-	void read_rule_decl( ::Reader& eis, Trs::Reader& tis ) &;
+	void read_rule_decl( ::Reader& eis, Trs::Reader& tis, bool main ) &;
 	bool freeze( bool leftmost ) &;
 	Exp get_renamed_lhs( ruleId i ) & {
 		if( auto opt = _rename_cache.gets(i) ) return *opt;
-		auto src = ASSERTED(rules.gets(i))->first.map(// register renamed the rhs of the source DP
-			[&]( auto const& f ){ return sig.gets(f) ? f : std::string("_")+f; }
-		);
+		auto const& [l,r,w] = rules.gets(i) | [&]{ throw Error("#problem","rule not found",std::to_string(i)); };
+		// register renamed the rhs of the source DP
+		auto src = l.map( [&]( auto const& f ){ return sig.gets(f) ? f : std::string("_")+f; } );
 		return _rename_cache.emplace(i,src).first;
 	}
 	static bool test();

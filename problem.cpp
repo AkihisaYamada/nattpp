@@ -63,7 +63,7 @@ bool Problem::reads_sym_decl( ::Reader& eis ) & {
 	return false;
 }
 
-void Problem::read_rule_decl( ::Reader& eis, Trs::Reader& tis ) & {
+void Problem::read_rule_decl( ::Reader& eis, Trs::Reader& tis, bool main ) & {
 		std::set<std::string> vars;
 		auto l = tis.read([&]( auto const& var ){
 			vars.emplace(var);
@@ -99,6 +99,9 @@ void Problem::read_rule_decl( ::Reader& eis, Trs::Reader& tis ) & {
 		}
 		if( set_index && *set_index != 1 ) {// main rule
 			throw Error("#unsupported-index");
+		}
+		if( main ) {// mark as main rule
+			rule_ids.emplace(rule_ind);
 		}
 		if( rule_indo ) {
 			insert_rule(std::move(rule),rule_ind);
@@ -145,7 +148,9 @@ Problem::Problem( istream& is ) : next_rule(ruleId(0)) {
 			while( eis.opens() ) {
 				if( reads_sym_decl(eis) ) {
 				} else if( eis.reads_sym("rule") ) {
-					read_rule_decl(eis,tis);
+					read_rule_decl(eis,tis,true);
+				} else if( eis.reads_sym("dp") ) {
+					read_rule_decl(eis,tis,false);
 				} else if( mode == DP && eis.reads_sym("component") ) {
 					auto& graph = components.emplace_back().graph;
 					auto read_rule_id = [&]{
@@ -174,7 +179,6 @@ string mark_sym( string const& sym ) {
 }
 
 static void collect_dps(
-	Set<ruleId>& dps,
 	Trs::Term const& l, Trs::Term const& L, Trs::Rank& Finfo, Trs::Term const& r,
 	Problem& p, Set<ruleId>& org_uses,
 	Map<ruleId,Set<ruleId>>& dp_uses
@@ -183,22 +187,21 @@ static void collect_dps(
 	auto ginfo = p.sig.gets(g);
 	if( !ginfo || ginfo->defined_by.empty() ) {// rhs is a variable or constructor
 		for( auto const& a : rs ) {// just look into arguments
-			collect_dps(dps,l,L,Finfo,a,p,org_uses,dp_uses);
+			collect_dps(l,L,Finfo,a,p,org_uses,dp_uses);
 		}
 	} else {// rhs is defined
 		if( r.subterm(l) ) {// Dershowitz criterion
 			for( auto const& a : rs ) {// look into arguments
-				collect_dps(dps,l,L,Finfo,a,p,org_uses,dp_uses);
+				collect_dps(l,L,Finfo,a,p,org_uses,dp_uses);
 			}
 		} else {// make dp
 			// record here rules this dp will use
 			Set<ruleId>& this_uses = dp_uses.emplace(p.next_rule,Set<ruleId>{}).first;
 			Finfo.defined_by.emplace(p.next_rule);// assign this dp to f
-			dps.emplace(p.next_rule);
+			p.dp_ids.emplace(p.next_rule);
 			p.insert_rule(Trs::Rule(L,app(mark_sym(g),rs)));
-
 			for( auto const& a : rs ) {// look into arguments
-				collect_dps(dps,l,L,Finfo,a,p,this_uses,dp_uses);
+				collect_dps(l,L,Finfo,a,p,this_uses,dp_uses);
 			}
 			for( auto const& used : this_uses ) {
 				org_uses.emplace(used);// origin uses those rules which this dp uses
@@ -226,11 +229,7 @@ void Problem::make_dps( uint8_t edge_len ) & {
 		}
 	}
 	sig.merge(msig);// note: `merge` takes elements from msig.
-	for( auto const& [i,rule] : rules ) {// remember original rule ids
-		rule_ids.emplace(i);
-	}
 	// compute DPs
-	Set<ruleId> dps;
 	for( auto const& org : rule_ids ) {
 		auto const& [l,r,w] = rules.gets(org) | []{ DEB("lost rule"); throw Error("#fatal"); };
 		auto const& [f,ls] = l.ref();
@@ -241,13 +240,13 @@ void Problem::make_dps( uint8_t edge_len ) & {
 		}
 		auto F = mark_sym(f);
 		Set<ruleId> uses;// collect here rules that the original uses
-		collect_dps(dps,l,app(F,ls),*ASSERTED(sig.gets(F)),r,*this,uses,uses_map);
+		collect_dps(l,app(F,ls),*ASSERTED(sig.gets(F)),r,*this,uses,uses_map);
 		uses_map.emplace(org,std::move(uses));
 	}
 	dp_use_map = Graph(uses_map).trancl();
 	// creating dependency graph
 	auto& component = components.emplace_back();
-	for( auto i : dps ) {
+	for( auto i : dp_ids ) {
 		auto const& [L1,R1,W1] = *ASSERTED(rules.gets(i));
 		auto [nexts,fl] = component.graph.emplace(i,Set<ruleId>{});
 		for( auto const& j : ASSERTED(sig.gets(R1.fun()))->defined_by ) {
@@ -307,7 +306,7 @@ bool Problem::decomp_sccs() & {
 	auto sccs = dg.sccs();
 	if( sccs.size() == 1 ) {// no decomposition was possible
 		if( auto triv = sccs[0].gets<ruleId>() ) {
-			erase_rule(*triv);
+			erase_dp(*triv);
 			return true;
 		}
 		components.push_front(std::move(component));
@@ -328,7 +327,7 @@ bool Problem::decomp_sccs() & {
 				}
 			}, [&]( ruleId triv ){// trivial SCC
 				component.graph.erase(triv);
-				erase_rule(triv);
+				erase_dp(triv);
 			}
 		};
 	}
@@ -346,7 +345,12 @@ ostream& Problem::print( ostream& os ) const& {
 	}
 	os << ')' << flush;
 	Trs::print_sig(os,sig,"\n");
-	Trs::print_rules(os,rules,"\n");
+	for( ruleId i : rule_ids ) {
+		os << "\n(rule " << rules.get(i).print_content() << " :number " << i << ')' << std::flush;
+	}
+	for( ruleId i : dp_ids ) {
+		os << "\n(dp " << rules.get(i).print_content() << " :number " << i << ')' << std::flush;
+	}
 	for( auto const& c : components ) {
 		os << "\n(component" << Graph(c.graph).print_nodes("","\n  ","\n  ") << ')' << flush;
 	}

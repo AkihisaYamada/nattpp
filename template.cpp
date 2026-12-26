@@ -199,16 +199,15 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 	string const& f,
 	Trs::Rank const& rank,
 	Opt<uint16_t> poso,
+	Smt::Exp const& used,
 	FunInfo const& finfo,
 	bool heuristic
 ) {
 	auto const& fun = exp.fun();
 	auto proc = exp.proc();
 	if( fun == "nullable" ) {
-		uint16_t pos = poso | [&]{ return proc.get_arg().as_nat([](auto n){ return n < 255; }); };
-		auto inner = _deriver_of( proc.get_arg(), f, rank, {pos}, finfo, heuristic );
 		auto const& flag = _solver.declare_fresh(Smt::BOOL);
-		_solver.assert_(flag >>= finfo.args[pos].used);
+		auto inner = _deriver_of( proc.get_arg(), f, rank, poso, used && flag, finfo, heuristic );
 		return {Template::Fun("ite"),flag,inner,Smt::Exp(0)};
 	}
 	if( fun == "var" ) {
@@ -235,7 +234,9 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 			if( poso ) throw Error("#template","\"arg :index is not allowed here\"");
 			poso = {(uint16_t)val.as_nat([](auto n){ return n < 256; })};
 		};
-		return Arg(poso.value_or(0));
+		uint16_t pos = poso.value_or(0);
+		_solver.assert_(used >>= finfo.args[pos].used);
+		return Arg(pos);
 	}
 	if( fun == "args" ) {
 		auto const& agg = proc.get_arg();
@@ -248,7 +249,7 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 		if( auto const& aggfun = agg.is_unapplied() ) {
 			auto args = vector<Term<Sum<Template::Sym,Arg>>>();
 			for( uint16_t i = from.value_or(0); i < rank.arity; i++ ) {
-				args.emplace_back(_deriver_of(argexp,f,rank,{i},finfo,heuristic));
+				args.emplace_back(_deriver_of(argexp,f,rank,{i},used,finfo,heuristic));
 			}
 			return app(Template::Fun(*aggfun),std::move(args));
 		}
@@ -269,7 +270,7 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 			) {
 				auto const& aarg = argproc.get_arg();
 				argproc, Exp::END;
-				return _deriver_of(aarg,f,rank,poso,finfo,heuristic);
+				return _deriver_of(aarg,f,rank,poso,used,finfo,heuristic);
 			}
 		}
 		throw Error{"#template","\"no matching cond\"",f};
@@ -277,7 +278,7 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 	if( fun == "heuristic" ) {
 		auto const& e1 = proc.get_arg(), e2 = proc.get_arg();
 		proc, Exp::END;
-		return _deriver_of( heuristic ? e1 : e2, f, rank, poso, finfo, heuristic );
+		return _deriver_of( heuristic ? e1 : e2, f, rank, poso, used, finfo, heuristic );
 	}
 	if( auto const& o = is_int(fun) ) {
 		proc, Exp::END;
@@ -285,7 +286,7 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 	}
 	auto args = vector<Term<Sum<Template::Sym,Arg>>>();
 	while( auto const& arg = proc.gets_arg() ) {
-		args.emplace_back(_deriver_of(*arg,f,rank,poso,finfo,heuristic));
+		args.emplace_back(_deriver_of(*arg,f,rank,poso,used,finfo,heuristic));
 	}
 	proc, Exp::END;
 	if( fun == Smt::ADD ) {
@@ -318,7 +319,7 @@ void Template::Deriver::extend_sig( std::string const& f, Trs::Rank const& rank,
 		cerr << "; intp infl[" << f << "] := {" << print_list( 0, rank.arity, [&](size_t i){ return finfo.args[i].infl; } ) << "}" << endl;
 		cerr << "; intp used[" << f << "] := {" << print_list( 0, rank.arity, [&](size_t i){ return finfo.args[i].used; } ) << "}" << endl;
 	}
-	assign(f,_deriver_of(_template_exp,f,rank,{},finfo,heuristic));
+	assign(f,_deriver_of(_template_exp,f,rank,{},true,finfo,heuristic));
 }
 
 static Exp const _MONO = Exp("=>","#mono","_");// monotonicity requires non-zero coefficient

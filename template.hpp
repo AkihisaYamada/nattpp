@@ -69,6 +69,7 @@ struct Template {
 			std::string const& f,
 			Trs::Rank const& rank,
 			Opt<uint16_t> pos,
+			Smt::Exp const& used,
 			FunInfo const& finfo,
 			bool heuristic
 		);

@@ -75,6 +75,12 @@ public:
 		if(_opt) return *_opt;
 		return def;
 	}
+	/** @brief Alternative bind syntax. */
+	template<typename F>
+	std::invoke_result_t<F,T const&> operator&( F&& fun ) const& {
+		if( _opt ) return std::forward<F>(fun)(*_opt);
+		return {};
+	}
 	/** @brief Copies the contained or computed value. */
 	template<typename F>
 	T operator|( F&& def ) && requires(
@@ -247,6 +253,12 @@ public:
 	T value_or( T&& def ) && {
 		if(_ptr) return *_ptr;
 		return std::move(def);
+	}
+	/** @brief Alternative bind syntax. */
+	template<typename F>
+	std::invoke_result_t<F,T const&> operator&( F&& fun ) const& {
+		if( _ptr ) return std::forward<F>(fun)(*_ptr);
+		return {};
 	}
 	/** @brief Copies the contained or computed reference. */
 	template<typename F>

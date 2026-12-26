@@ -280,6 +280,21 @@ Term<Sum<Template::Sym,Arg>> Template::Deriver::_deriver_of(
 		proc, Exp::END;
 		return _deriver_of( heuristic ? e1 : e2, f, rank, poso, used, finfo, heuristic );
 	}
+	if( fun == "ite" ) {
+		auto const& i_exp = proc.get_arg();
+		auto const& t_exp = proc.get_arg();
+		auto const& e_exp = proc.get_arg();
+		proc, Exp::END;
+		auto const& i = _deriver_of(i_exp,f,rank,poso,used,finfo,heuristic);
+		auto const& i_smt = i.is_unapplied() & []( auto const& i_f ){
+				return i_f.template gets<Template::Sym>() & []( auto const& i_sym ){
+					return i_sym.is_smt() & []( auto const& i_pre ){ return i_pre.is_post(); };
+				};
+			} | [&]{ throw Error("#template","\"bad ite condition\"",i_exp); };
+		auto const& t = _deriver_of(t_exp,f,rank,poso,used&&i_smt,finfo,heuristic);
+		auto const& e = _deriver_of(e_exp,f,rank,poso,used&&!i_smt,finfo,heuristic);
+		return {Template::Fun("ite"),i,t,e};
+	}
 	if( auto const& o = is_int(fun) ) {
 		proc, Exp::END;
 		return Smt::Exp(*o);
@@ -344,22 +359,22 @@ Exp const Template::MONO_POLY2 =
 	Exp("+",Exp("args","+",Exp("*",_1_OR_2,"arg")),_POSCONST);
 
 static Exp const _SUMCOEFF = _0_or_1_constrain(Exp("and",_MONO,_INFL,Template::USED));
-Exp const Template::SUM = Exp("+",Exp("args","+",Exp("ite",bool_constrain(Exp("and",USED,_INFL)),"arg","0")),_POSCONST);
+Exp const Template::SUM = Exp("+",Exp("args","+",Exp("ite",bool_constrain(_INFL),"arg","0")),_POSCONST);
 Exp const Template::SIMP_MAX = Exp("cond",
 	Exp("arity","0",_POSCONST),
 	Exp("otherwise",Exp("args","max",Exp("+","arg",_POSCONST)))
 );
 Exp const Template::MAX = Exp("cond",
 	Exp("arity","0",_POSCONST),
-	Exp("arity","1",Exp("+",Exp("ite",bool_constrain(Exp("and",USED,_INFL)),"arg","0"),_POSCONST)),
+	Exp("arity","1",Exp("+",Exp("ite",bool_constrain(_INFL),"arg","0"),_POSCONST)),
 	Exp("otherwise",
 		Exp("args","max",
 			Exp("cond",
 				Exp("index","0",// c_0 * arg_0 + a_0
-					Exp("+",Exp("ite",bool_constrain(Exp("and",USED,_INFL)),"arg","0"),_POSCONST)
+					Exp("+",Exp("ite",bool_constrain(_INFL),"arg","0"),_POSCONST)
 				),
 				Exp("otherwise",// c_i * (arg_i + a_i)
-					Exp("ite",bool_constrain(Exp("and",USED,_INFL)),Exp("+","arg",_POSCONST),"0")
+					Exp("ite",bool_constrain(_INFL),Exp("+","arg",_POSCONST),"0")
 				)
 			)
 		)
@@ -367,16 +382,16 @@ Exp const Template::MAX = Exp("cond",
 );
 Exp const Template::MAXSUM = Exp("cond",
 	Exp("arity","0",_POSCONST),
-	Exp("arity","1",Exp("+",Exp("ite",bool_constrain(Exp("and",USED,_INFL)),"arg","0"),_POSCONST)),
+	Exp("arity","1",Exp("+",Exp("ite",bool_constrain(_INFL),"arg","0"),_POSCONST)),
 	Exp("otherwise",
 		Exp("heuristic",
 			Exp("args","max",
 				Exp("cond",
 					Exp("index","0",// c_0 * arg_0 + a_0
-						Exp("+",Exp("ite",bool_constrain(Exp("and",USED,_INFL)),"arg","0"),_POSCONST)
+						Exp("+",Exp("ite",bool_constrain(_INFL),"arg","0"),_POSCONST)
 					),
 					Exp("otherwise",// c_i * (arg_i + a_i)
-						Exp("ite",bool_constrain(Exp("and",USED,_INFL)),Exp("+","arg",_POSCONST),"0")
+						Exp("ite",bool_constrain(_INFL),Exp("+","arg",_POSCONST),"0")
 					)
 				)
 			),
@@ -443,7 +458,7 @@ Exp const Template::MAT2N = Exp("cons",
 Exp const Template::MAT2B = Exp("cons",
 	Exp("+",Exp("args","+",
 		Exp("+",
-			Exp("ite",bool_constrain(Exp("and",_MONO,USED,_INFL)),Exp("car","arg"),"0"),
+			Exp("ite",bool_constrain(Exp("and",_MONO,_INFL)),Exp("car","arg"),"0"),
 			Exp("nullable",Exp("cdr","arg"))
 		)),
 		_POSCONST
@@ -454,7 +469,7 @@ Exp const Template::MAT2B = Exp("cons",
 			Exp("+",Exp("args","+",
 				Exp("+",
 					Exp("nullable",Exp("car","arg")),
-					Exp("ite",bool_constrain(Exp("and",USED,_INFL)),Exp("cdr","arg"),"0")
+					Exp("ite",bool_constrain(Exp("and",_INFL)),Exp("cdr","arg"),"0")
 				)),
 				_POSCONST
 			)

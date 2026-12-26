@@ -537,9 +537,10 @@ int main( int argc, char* argv[] ) try {
 			cout << "NO" << endl;
 		} else if( a == Answer::MAYBE ) {
 			if( print_steps ) cerr << "; failed" << endl;
-			cout << "MAYBE" << endl;
 			if( print_on_fail ) {
-				cerr << p << endl;
+				cout << p << endl;
+			} else {
+				cout << "MAYBE" << endl;
 			}
 		} else {
 			assert(false);

@@ -100,9 +100,7 @@ void Problem::read_rule_decl( ::Reader& eis, Trs::Reader& tis, bool main ) & {
 		if( set_index && *set_index != 1 ) {// main rule
 			throw Error("#unsupported-index");
 		}
-		if( main ) {// mark as main rule
-			rule_ids.emplace(rule_ind);
-		}
+		( main ? rule_ids : dp_ids ).emplace(rule_ind);
 		if( rule_indo ) {
 			insert_rule(std::move(rule),rule_ind);
 		} else {
@@ -352,7 +350,7 @@ ostream& Problem::print( ostream& os ) const& {
 		os << "\n(dp " << rules.get(i).print_content() << " :number " << i << ')' << std::flush;
 	}
 	for( auto const& c : components ) {
-		os << "\n(component" << Graph(c.graph).print_nodes("","\n  ","\n  ") << ')' << flush;
+		os << "\n(component" << Graph(c.graph).print_nodes("node ","\n  ","\n  ") << ')' << flush;
 	}
 	return os;
 }

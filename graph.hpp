@@ -46,7 +46,7 @@ public:
 	}
 	struct Acyclic;
 	Printable print_nodes( std::string_view const& node_prefix, std::string_view const& pref, std::string_view const& _sep ) const& {
-		return Printable([&]( std::ostream& os )->std::ostream&{
+		return Printable([&]( std::ostream& os )->std::ostream& {
 			std::string_view sep = pref;
 			iter_nodes([&]( auto const& src ){
 				os << sep << '(' << node_prefix << src;

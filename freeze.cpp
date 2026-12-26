@@ -200,6 +200,7 @@ bool Problem::freeze( bool uncurry ) & {
 	// move freezer rules into main rules
 	for( auto& rule : freezing_rules ) {
 		ASSERTED(sig.gets(rule.first.fun()))->defined_by.emplace(next_rule);
+		rule_ids.emplace(next_rule);
 		insert_rule(std::move(rule));
 	}
 	return true;

@@ -252,6 +252,14 @@ Algebra<Template::Sym,BTree<T>> tuple_algebra( BTree<S>&& sort ) {
 					check_arity(1);
 					return args[0].cdr();
 				}
+				if( fun.name == "cdar" ) {
+					check_arity(1);
+					return args[0].cdr().car();
+				}
+				if( fun.name == "cddr" ) {
+					check_arity(1);
+					return args[0].cdr().cdr();
+				}
 				if( fun.name == "cons" ) {
 					check_arity(2);
 					return {std::move(args[0]),std::move(args[1])};

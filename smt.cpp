@@ -514,8 +514,9 @@ Smt::Exp Smt::Reader::read_post_exp() {
 				return sym.template gets<Smt::Val>() & [&]( auto const& val ){
 					return val.is_int();
 				};
-			} )
+			} ) {
 				return Val(Rat(*n,*d));
+			}
 		}
 		return Term<Fun>(in_place,std::move(fun),std::move(args));
 	}

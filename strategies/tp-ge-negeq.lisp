@@ -1,0 +1,12 @@
+(dp-remover
+ (template (cons pos neg)
+  (cons (max (+ (args + (+ (nullable (car arg))
+                           (nullable (ite (var :sort Bool) (cdr arg) (- (cdr arg))))))
+                var)
+             0)
+        (cond (marked 0)
+              (otherwise (+ (args + (+ (nullable (cdr arg)))) (var :constrain (<= _ 0))))))
+  :order (tp >= =))
+ :usable false
+ :edge true
+)

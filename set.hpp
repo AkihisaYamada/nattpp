@@ -37,6 +37,14 @@ public:
 	size_t erase_if( std::function<bool(T const&)> const& test ) {
 		return std::erase_if(_set,test);
 	}
+	Opt<T const&> is_singleton() const& {
+		if( _set.size() == 1 ) return {*_set.begin()};
+		return {};
+	}
+	Opt<T> is_singleton()&& {
+		if( _set.size() == 1 ) return {std::move(_set.begin())};
+		return {};
+	}
 };
 
 template<typename T>
@@ -68,6 +76,14 @@ public:
 	}
 	bool erase( T const& x ) & {
 		return _set.erase(x);
+	}
+	Opt<T const&> is_singleton() const& {
+		if( _set.size() == 1 ) return {*_set.begin()};
+		return {};
+	}
+	Opt<T> is_singleton()&& {
+		if( _set.size() == 1 ) return {std::move(_set.begin())};
+		return {};
 	}
 };
 

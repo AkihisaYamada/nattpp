@@ -36,7 +36,7 @@ struct Trs {
 		Rank( uint8_t arity, bool dp = false ) : arity(arity), dp(dp) {}
 		std::ostream& print_content( std::ostream& os, bool definers = false ) const&;
 		Printable print_content( bool definers = false ) const& {
-			return Printable([this,definers]( auto& os )->auto&{ return print_content(os,definers); });
+			return Printable([this,definers]( auto& os )->auto& { return print_content(os,definers); });
 		}
 	};
 	using SigFun = std::function<Opt<Rank const&>(std::string const&)>;
@@ -53,12 +53,22 @@ struct Trs {
 		}
 	};
 	using Rules = Map<ruleId,Rule>;
+private:
+	mutable Map<ruleId,Exp> _rename_cache;// renamed variant of lhss
+public:
 	Sig sig;
 	Rules rules;
 	void insert_rule( ruleId i, Rule const& rule ) &;
 	bool erase_rule( ruleId i ) &;
 	static std::ostream& print_sig( std::ostream& os, Sig const& sig, std::string_view const& sep );
 	static std::ostream& print_rules( std::ostream& os, Rules const& rules, std::string_view const& sep );
+	Exp get_renamed_lhs( ruleId i ) const& {
+		if( auto opt = _rename_cache.gets(i) ) return *opt;
+		auto const& [l,r,w] = rules.gets(i) | [&]{ throw Error("#trs","rule not found",std::to_string(i)); };
+		// register renamed the rhs of the source DP
+		auto src = l.map( [&]( auto const& f ){ return sig.gets(f) ? f : std::string("_")+f; } );
+		return _rename_cache.emplace(i,src).first;
+	}
 };
 
 inline std::ostream& operator<<( std::ostream& os, Trs::Rule const& rule ) {

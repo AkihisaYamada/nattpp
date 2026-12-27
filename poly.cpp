@@ -64,12 +64,12 @@ ostream& operator<<( ostream& os, Poly const& p ) {
 	return os << ')';
 }
 std::ostream& operator<<( std::ostream& os, MPoly const& p ) {
-	switch( p.set().size() ) {
+	switch( p.cands().size() ) {
 	case 0: return os << "-inf";
-	case 1: return os << p.set()[0];
+	case 1: return os << p.cands()[0];
 	}
 	os << "(join";
-	for( auto const& x : p.set() ) {
+	for( auto const& x : p.cands() ) {
 		os << ' ' << x;
 	}
 	return os << ')';
@@ -77,53 +77,54 @@ std::ostream& operator<<( std::ostream& os, MPoly const& p ) {
 
 Poly operator+( Poly const& p1, Poly const& p2 ) {
 	Poly ret;
-	iter2(p1._monoms,p2._monoms,[&]( auto const& it1, auto const& it2 ){
-		ret.set_coeff( it1->first, it1->second + it2->second );
-	},[&]( auto const& it1 ){
-		ret.set_coeff( it1->first, it1->second );
-	},[&]( auto const& it2 ){
-		ret.set_coeff( it2->first, it2->second );
-	});
+	iter2(p1.monoms(),p2.monoms(),
+		[&]( auto it1, auto it2 ){ ret.set_coeff( it1->first, it1->second + it2->second ); },
+		[&]( auto it1 ){ ret.set_coeff( it1->first, it1->second ); },
+		[&]( auto it2 ){ ret.set_coeff( it2->first, it2->second ); }
+	);
 	return ret;
 }
 Poly& operator+=( Poly& p1, Poly const& p2 ) {
-	iter2(p1._monoms,p2._monoms,[&]( auto const it1, auto const it2 ){
-		it1->second += it2->second;
-	},[&]( auto const it1 ){
-	},[&]( auto const it2 ){
-		p1.set_coeff( it2->first, it2->second );
-	});
+	iter2(p1.monoms(),p2.monoms(),
+		[&]( auto it1, auto it2 ){ it1->second += it2->second; },
+		[&]( auto it1 ){},
+		[&]( auto it2 ){ p1.set_coeff( it2->first, it2->second ); }
+	);
 	return p1;
+}
+Poly operator-( Poly const& p1, Poly const& p2 ) {
+	Poly ret;
+	iter2(p1.monoms(),p2.monoms(),
+		[&]( auto it1, auto it2 ){ ret.set_coeff( it1->first, it1->second - it2->second ); },
+		[&]( auto it1 ){ ret.set_coeff( it1->first, it1->second ); },
+		[&]( auto it2 ){ ret.set_coeff( it2->first, it2->second ); }
+	);
+	return ret;
 }
 
 Poly ite( Poly const& i, Poly const& p1, Poly const& p2 ) {
 	assert( i._monoms.size() == 1 );
 	Smt::PreExp ie = i._monoms.gets({}) | [&]{ throw Error("#poly:ite"); };
 	Poly ret;
-	iter2(p1._monoms,p2._monoms,[&]( auto const& it1, auto const& it2 ){
-		ret.set_coeff( it1->first, Smt::ite(ie,it1->second,it2->second) );
-	},[&]( auto const& it1 ){
-		ret.set_coeff( it1->first, Smt::ite(ie,it1->second,0) );
-	},[&]( auto const& it2 ){
-		ret.set_coeff( it2->first, Smt::ite(ie,0,it2->second) );
+	iter2(p1._monoms,p2._monoms,
+		[&]( auto it1, auto it2 ){ ret.set_coeff( it1->first, Smt::ite(ie,it1->second,it2->second) ); },
+		[&]( auto it1 ){ ret.set_coeff( it1->first, Smt::ite(ie,it1->second,0) ); },
+		[&]( auto it2 ){ ret.set_coeff( it2->first, Smt::ite(ie,0,it2->second) ); }
+	);
+	return ret;
+}
+template<>
+Smt::Exp smt_eq( Poly const& p1, Poly const& p2 ) {
+	Smt::Exp ret = true;
+	iter2(p1.monoms(),p2.monoms(),[&]( auto it1, auto it2 ){// e1 * vars == e2 * vars
+		ret = ret && it1->second.as_post().eq(it2->second.as_post());
+	},[&]( auto it1 ){// e1 * vars == 0
+		ret = ret && it1->second.as_post().eq(0);
+	},[&]( auto it2 ){// 0 >= e2 * vars
+		ret = ret && Smt::Exp(0).eq(it2->second.as_post());
 	});
 	return ret;
 }
-Poly Poly::monom_mult( Smt::PreExp const& c, VarProd const& vs ) const {
-	Poly ret;
-	for( auto& [vs1,c1] : _monoms ) {
-		ret.set_coeff( vs1 * vs, c * c1 );
-	}
-	return ret;
-}
-Poly operator*( Poly const& p1, Poly const& p2 ) {
-	Poly ret;
-	for( auto const& [vs2,c2] : p2._monoms ) {
-		ret += p1.monom_mult(c2,vs2);
-	}
-	return ret;
-}
-
 static Smt::Exp order_sub( Poly const& p1, Poly const& p2 ) {
 	Smt::Exp ge = true;
 	iter2(p1.monoms(),p2.monoms(),[&]( auto it1, auto it2 ){// e1 * vars >= e2 * vars
@@ -154,7 +155,6 @@ static Smt::Exp order_sub( Poly const& p1, Poly const& p2 ) {
 	});
 	return ge;
 }
-
 template<>
 Smt::Exp smt_ge( Poly const& x, Poly const& y ) {
 	return order_sub(x,y) && x[{}].as_post().ge(y[{}].as_post());
@@ -230,6 +230,10 @@ Algebra<Template::Sym,Poly> Poly::algebra_of_range( Range ran ) {
 		if( auto const& smt = f.is_smt() ) return *smt;
 		if( auto const& sym = f.is_fun() ) {
 			if( sym->name == Smt::ADD ) return sum(args);
+			if( sym->name == Smt::SUB ) {
+				if( args.size() != 1 ) throw Error("#poly-algebra","\"minus requires exactly one arg\"");
+				return -args[0];
+			}
 			if( sym->name == Smt::MUL ) return prod(args);
 			if( sym->name == Smt::ITE ) {
 				assert( args.size() == 3 );
@@ -251,6 +255,10 @@ Algebra<Template::Sym,MPoly> MPoly::algebra_of_range( Range ran ) {
 		if( auto const& smt = f.is_smt() ) return *smt;
 		if( auto const& sym = f.is_fun() ) {
 			if( sym->name == Smt::ADD ) return sum(args);
+			if( sym->name == Smt::SUB ) {
+				if( args.size() != 1 ) throw Error("#mpoly-algebra","\"minus requires exactly one arg\"");
+				return -args[0];
+			}
 			if( sym->name == Smt::MUL ) return prod(args);
 			if( sym->name == Smt::ITE ) {
 				assert( args.size() == 3 );
@@ -270,55 +278,25 @@ Algebra<Template::Sym,MPoly> MPoly::algebra_of_range( Range ran ) {
 Algebra<Template::Sym,MPoly> const MPoly::ALGEBRA = algebra_of_range(Range::NONE);
 Algebra<Template::Sym,MPoly> const MPoly::POS_ALGEBRA = algebra_of_range(Range::POS);
 
-MPoly operator+( MPoly const& x, MPoly const& y ) {
-	MPoly ret;
-	for( auto const& xp : x._set ) {
-		for( auto const& yp : y._set ) {
-			ret._set.emplace_back( xp + yp );
-		}
-	}
-	return ret;
-}
-
-MPoly operator*( MPoly const& x, MPoly const& y ) {
-	MPoly ret;
-	for( auto const& xp : x._set ) {
-		for( auto const& yp : y._set ) {
-			ret._set.emplace_back(xp*yp);
-		}
-	}
-	return ret;
-}
-MPoly ite( MPoly const& cm, MPoly const& tm, MPoly const& em ) {
-	assert( cm.set().size() == 1 );
-	auto const& cp = cm.set()[0];
-	MPoly ret;
-	for( auto const& tp : tm.set() ) {
-		for( auto const& ep : em.set() ) {
-			ret._set.emplace_back(ite(cp,tp,ep));
-		}
-	}
-	return ret;
-}
 template<>
 Smt::Exp smt_ge( MPoly const& x, MPoly const& y ) {
-	return Smt::Exp::conj( y.set(), [&]( auto const& yp ){
-		return Smt::Exp::disj( x.set(), [&]( auto const& xp ){ return smt_ge(xp,yp); } );
+	return Smt::Exp::conj( y.cands(), [&]( auto const& yp ){
+		return Smt::Exp::disj( x.cands(), [&]( auto const& xp ){ return smt_ge(xp,yp); } );
 	} );
 }
 template<>
 Smt::Exp smt_co_ge( MPoly const& x, MPoly const& y ) {
-	return Smt::Exp::conj( x.set(), [&]( auto const& xp ){
-		return Smt::Exp::disj( y.set(), [&]( auto const& yp ){ return smt_co_ge(xp,yp); } );
+	return Smt::Exp::conj( x.cands(), [&]( auto const& xp ){
+		return Smt::Exp::disj( y.cands(), [&]( auto const& yp ){ return smt_co_ge(xp,yp); } );
 	} );
 }
 
 template<>
 Smt::Compare smt_order( Smt::Solver& solver, MPoly const& x, MPoly const& y ) {
 	Smt::Exp ge_all = true, gt_all = true;
-	for( auto const& yp : y.set() ){
+	for( auto const& yp : y.cands() ){
 		Smt::Exp some_ge = false, some_gt = false;
-		for( auto const& xp : x.set() ){
+		for( auto const& xp : x.cands() ){
 			auto sub = solver.let(Smt::BOOL,order_sub(xp,yp));
 			auto const& c1 = solver.expand(xp[{}]);
 			auto const& c2 = solver.expand(yp[{}]);
@@ -338,21 +316,21 @@ Smt::Exp smt_gt_cond( MPoly const& x, MPoly const& y, MPoly const& s, MPoly cons
 	// ∀yp. ∃xp. ∃tp. (∃sp. sp ≥ tp) ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. ∀sp. sp ≥ tp ⟹ xp > yp
 	// ∀yp. ∃xp. ∃tp. ∀sp. xp + tp > sp + yp (sufficient)
-	return Smt::Exp::conj( y.set(), [&]( auto const& yp ){
-		return Smt::Exp::disj( x.set(), [&]( auto const& xp ){
+	return Smt::Exp::conj( y.cands(), [&]( auto const& yp ){
+		return Smt::Exp::disj( x.cands(), [&]( auto const& xp ){
 			Smt::Exp ret = smt_gt(xp,yp);// unconditional
 			if( ret == true || !yp.is_const() ) { // give up using the condition
 				return ret;
 			}
 			// if yp is constant yc, try to use the conditions
 			auto const& yc = yp[{}].as_post();
-			for( auto const& tp : t.set() ) {
+			for( auto const& tp : t.cands() ) {
 				// ∀sp. sp ≥ tp ⟹ xp > yp
 				// if tp is bounded from below by tc, utilize it by
 				// ∀sp. xp + tc > sp + yc
 				ret = ret || tp.bounded_below() && [&]{
 					auto const& tc = tp[{}].as_post();
-					return Smt::Exp::conj( s.set(), [&]( auto const& sp ){
+					return Smt::Exp::conj( s.cands(), [&]( auto const& sp ){
 						auto const& sc = sp[{}].as_post();
 						if( sp.is_const() ) {// constant >= constant is useful only when it is false
 							return !sc.ge(tc);
@@ -368,9 +346,9 @@ Smt::Exp smt_gt_cond( MPoly const& x, MPoly const& y, MPoly const& s, MPoly cons
 
 Smt::PreExp MPoly::ge_exp( MPoly& y ) & {
 	Smt::PreExp ret = true;
-	for( auto& yp : y._set ) {
+	for( auto& yp : y._cands ) {
 		Smt::PreExp d = false;
-		for( auto& xp : _set ) {
+		for( auto& xp : _cands ) {
 			d = d || xp.ge_exp(yp);
 		}
 		ret = ret && d;
@@ -379,9 +357,9 @@ Smt::PreExp MPoly::ge_exp( MPoly& y ) & {
 }
 Smt::PreExp MPoly::gt_exp( MPoly& y ) & {
 	Smt::PreExp ret = true;
-	for( auto& yp : y._set ) {
+	for( auto& yp : y._cands ) {
 		Smt::PreExp d = false;
-		for( auto& xp : _set ) {
+		for( auto& xp : _cands ) {
 			d = d || xp.gt_exp(yp);
 		}
 		ret = ret && d;

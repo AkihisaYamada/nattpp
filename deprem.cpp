@@ -4,17 +4,17 @@ using namespace std;
 
 bool order_some_rule(
 	TrsOrder& order,
-	Trs::Rules const& rules,
+	Problem const& problem,
 	std::function<void(std::vector<ruleId>&&)> f
 ) {
 	auto& solver = order.solver();
 	vector<pair<ruleId,Smt::Exp>> gts;
 	Smt::Exp all_ge = true;
-	for( auto const& [i,rule] : rules ) {
+	for( ruleId i : problem.rule_ids ) {
 		if( order.log() & RULE ) {
-			cerr << "; " << rule << endl;
+			cerr << "; for " << i << ": " << problem.rules.get(i) << endl;
 		}
-		auto const& [ge,gt] = order.rule_order(i,rule.first,rule.second);
+		auto const& [ge,gt] = order.rule_order(i);
 		all_ge = all_ge && ge;
 		gts.emplace_back(i,gt);
 	}
@@ -36,24 +36,29 @@ bool order_some_rule(
 	return false;
 }
 
-static std::pair<Set<ruleId>,Smt::Exp> _contain_usables( UsableRuleOrder& order, Problem const& p ){
-	Set<ruleId> usables;// collect potential usable rules
+/** collect potential usable rules and returns the SMT formula asserting orientation of usable rules */
+static std::pair<OrdSet<ruleId> const&, Smt::Exp> _contain_usables( OrdSet<ruleId>& usables_var, UsableRuleOrder& order, Problem const& p ) {
 	Smt::Exp ret = true;
-	for( auto const& [i,js] : p.components.front().graph ) {
-		p.dp_use_map.gets(i) >>= [&]( auto const& us ){
-			for( auto const& u : us.ref() ) {
-				usables.emplace(u);
-			}
-		};
-	}
-	for( auto const& i : usables ) {
-		p.rules.gets(i) >>= [&]( auto const& rule ){
-			auto const& [l,r,w] = rule;
-			auto const& [ge,str] = order.rule_order(i,l,r);
+	if( order.uses_usable ) {
+		for( auto const& [i,js] : p.components.front().graph ) {
+			p.dp_use_map.gets(i) >>= [&]( auto const& us ){
+				for( auto const& u : us.ref() ) {
+					usables_var.emplace(u);
+				}
+			};
+		}
+		for( auto const& i : usables_var ) {
+			auto const& [ge,str] = order.rule_order(i);
 			ret = ret && ( order.rule_used(i) >>= ge );// if the rule is used, then it should be weakly oriented
-		};
+		}
+		return {usables_var,ret};
+	} else {
+		for( auto const& i : p.rule_ids ) {
+			auto const& [ge,str] = order.rule_order(i);
+			ret = ret && ge;
+		}
+		return {p.rule_ids,ret};
 	}
-	return {usables,ret};
 }
 
 bool order_some_dp(
@@ -63,12 +68,13 @@ bool order_some_dp(
 ) {
 	auto& solver = order.solver();
 	auto& component = p.components.front();
-	auto [usables,contain_usables] = _contain_usables(order,p);
+	OrdSet<ruleId> usables_var;
+	auto const [usables,contain_usables] = _contain_usables(usables_var,order,p);
 	Smt::Exp orient_some_dp = false, contain_dps = true;
 	std::vector<std::pair<ruleId,Smt::Exp>> encs;
 	for( auto const& [i,js] : component.graph ) {
-		auto const& [l,r,w] = *ASSERTED(p.rules.gets(i));
-		auto const& [ge,str] = order.rule_order(i,l,r);
+		auto const& [l,r,w] = p.rules.get(i);
+		auto const& [ge,str] = order.rule_order(i);
 		contain_dps = contain_dps && ge && order.term_used(r);// rhs of DP should be marked used
 		orient_some_dp = orient_some_dp || str;
 		encs.emplace_back(i,str);
@@ -95,13 +101,14 @@ bool order_some_dp(
 
 bool unorder_some_edge(
 	UsableRuleOrder& order,
-	Problem& p,
+	Problem const& p,
 	std::function<void(std::vector<std::pair<ruleId,std::vector<ruleId>>>&&,std::vector<ruleId>&&)> const& callback
 ) {
 	auto& solver = order.solver();
 	auto& component = p.components.front();
 	Smt::Exp separate_some_edge = false;
-	auto [usables,contain_usables] = _contain_usables(order,p);
+	OrdSet<ruleId> usables_var;
+	auto [usables,contain_usables] = _contain_usables(usables_var,order,p);
 	Smt::Exp mark_usables = true;
 	struct OrientInfo {
 		ruleId i;
@@ -116,7 +123,7 @@ bool unorder_some_edge(
 		}
 		auto& edges = encs.emplace_back(i).edges;
 		for( auto const& j : js ) {
-			auto sep = order.edge_co_ge(i,j,p);
+			auto sep = order.edge_co_ge(i,j);
 			if( sep == false ) continue;
 			separate_some_edge = separate_some_edge || sep;
 			edges.emplace_back(j,sep);
@@ -150,13 +157,14 @@ bool unorder_some_edge(
 
 bool bound_by_edge(
 	UsableRuleOrder& order,
-	Problem& problem,
+	Problem const& problem,
 	std::function<void(std::vector<std::pair<ruleId,std::vector<ruleId>>>&&,std::vector<ruleId>&&)> const& callback
 ) {
 	auto& solver = order.solver();
 	auto& component = problem.components.front();
 	Smt::Exp rm_some_edge = false;
-	auto [usables,contain_usables] = _contain_usables(order,problem);
+	OrdSet<ruleId> usables_var;
+	auto [usables,contain_usables] = _contain_usables(usables_var,order,problem);
 	Smt::Exp contain_dps = true;
 	struct OrientInfo {
 		ruleId i;
@@ -166,13 +174,12 @@ bool bound_by_edge(
 
 	for( auto const& [i,js] : component.graph ) {
 		auto const& [l,r,w] = *ASSERTED(problem.rules.gets(i));
-		auto const& [ge,str] = order.rule_order(i,l,r);
+		auto const& [ge,str] = order.rule_order(i);
 		contain_dps = contain_dps && ge && order.term_used(r);// rhs of DP should be marked used
 		auto& edges = encs.emplace_back(i).edges;
 		Smt::Exp node_cond = false;
 		for( auto const& j : js ) {
-			auto const& [s,t,v] = *ASSERTED(problem.rules.gets(j));
-			auto sep = order.orient_by_edge(i,j,problem);
+			auto sep = order.orient_by_edge(i,j);
 			if( sep == false ) continue;
 			node_cond = node_cond || sep;
 			edges.emplace_back(j,sep);

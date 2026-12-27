@@ -6,7 +6,7 @@
 
 bool order_some_rule(
 	TrsOrder& order,
-	Trs::Rules const& rules,
+	Problem const& problem,
 	std::function<void(std::vector<ruleId>&&)> f
 );
 
@@ -23,13 +23,13 @@ bool order_some_dp(
  */
 bool unorder_some_edge(
 	UsableRuleOrder& order,
-	Problem& problem,
+	Problem const& problem,
 	std::function<void(std::vector<std::pair<ruleId,std::vector<ruleId>>>&&,std::vector<ruleId>&&)> const& callback
 );
 
 bool bound_by_edge(
 	UsableRuleOrder& order,
-	Problem& problem,
+	Problem const& problem,
 	std::function<void(std::vector<std::pair<ruleId,std::vector<ruleId>>>&&,std::vector<ruleId>&&)> const& callback
 );
 

@@ -106,7 +106,10 @@ public:
 	template<typename T> requires std::is_constructible_v<Smt::PreExp,T>
 	Poly( T&& c ) : _monoms{{{},Smt::PreExp(std::forward<T>(c))}} {}
 	Poly( Var const& v ) : _monoms{{v,1}}, _vars{{v,v.range}} {}
-	OrdMap<VarProd,Smt::PreExp> const& monoms() const & {
+	OrdMap<VarProd,Smt::PreExp>& monoms()& {
+		return _monoms;
+	}
+	OrdMap<VarProd,Smt::PreExp> const& monoms() const& {
 		return _monoms;
 	}
 	Smt::PreExp operator[]( VarProd const& vars ) const& {
@@ -127,25 +130,25 @@ public:
 			coeff = solver.let(coeff);
 		}
 	}
-	VarSet vars() && { return std::move(_vars); }
+	VarSet vars()&& { return std::move(_vars); }
 	VarSet const& vars() const& { return _vars; }
 	bool is_const() const {
 		return _vars.empty();
 	}
 	Smt::Exp bounded_below() const;
 	Smt::Exp bounded_above() const;
-	friend Poly operator+( Poly const& p1, Poly const& p2 );
-	friend Poly& operator+=( Poly& p1, Poly const& p2 );
-	Poly monom_mult( Smt::PreExp const& c, VarProd const& vs ) const;
-	friend Poly operator*( Poly const& p1, Poly const& p2 );
-	friend Poly& operator*=( Poly& p1, Poly const& p2 ) {
-		return p1 = p1 * p2;
+	Poly monom_mult( Smt::PreExp const& c, VarProd const& vs ) const {
+		Poly ret;
+		for( auto& [vs1,c1] : _monoms ) {
+			ret.set_coeff( vs1 * vs, c * c1 );
+		}
+		return ret;
 	}
-	Smt::PreExp as_smt() &;
-	Smt::PreExp ge_exp( Poly& y ) & {
+	Smt::PreExp as_smt()&;
+	Smt::PreExp ge_exp( Poly& y )& {
 		return as_smt().ge(y.as_smt());
 	}
-	Smt::PreExp gt_exp( Poly& y ) & {
+	Smt::PreExp gt_exp( Poly& y )& {
 		return as_smt().gt(y.as_smt());
 	}
 	friend Poly ite( Poly const& c, Poly const& p1, Poly const& p2 );
@@ -154,6 +157,25 @@ public:
 	static Algebra<Template::Sym,Poly> const POS_ALGEBRA;
 	static int test();
 };
+
+extern Poly operator+( Poly const& p1, Poly const& p2 );
+extern Poly& operator+=( Poly& p1, Poly const& p2 );
+extern Poly operator-( Poly const& p1, Poly const& p2 );
+inline Poly operator-( Poly const& p ) {
+	return p.monom_mult(-1,{});
+}
+inline Poly operator*( Poly const& p1, Poly const& p2 ) {
+	Poly ret;
+	for( auto const& [vs2,c2] : p2.monoms() ) {
+		ret += p1.monom_mult(c2,vs2);
+	}
+	return ret;
+}
+inline Poly& operator*=( Poly& p1, Poly const& p2 ) {
+	return p1 = p1 * p2;
+}
+template<>
+Smt::Exp smt_eq( Poly const& x, Poly const& y );
 template<>
 Smt::Exp smt_ge( Poly const& x, Poly const& y );
 template<>
@@ -180,49 +202,81 @@ Smt::Compare smt_order( Smt::Solver& solver, MPoly const& x, MPoly const& y );
 
 struct MPoly {
 private:
-	std::vector<Poly> _set;
+	std::vector<Poly> _cands;
 public:
 	using Var = Poly::Var;
 	/** -∞ */
 	MPoly() {}
 	template<typename T> requires std::is_constructible_v<Poly,T>
-	MPoly( T&& arg ) { _set.emplace_back( std::forward<T>(arg) ); }
-	std::vector<Poly> const& set() const& {
-		return _set;
-	}
+	MPoly( T&& arg ) { _cands.emplace_back( std::forward<T>(arg) ); }
+	std::vector<Poly> const& cands() const& { return _cands; }
+	std::vector<Poly>& cands()& { return _cands; }
 	static Algebra<Template::Sym,MPoly> algebra_of_range( Range ran );
 	static Algebra<Template::Sym,MPoly> const ALGEBRA, POS_ALGEBRA;
-	friend MPoly ite( MPoly const& c, MPoly const& p1, MPoly const& p2 );
-	friend MPoly operator+( MPoly const& x, MPoly const& y );
-	friend MPoly operator*( MPoly const& x, MPoly const& y );
-	friend MPoly& max_eq( MPoly& x, MPoly const& y );
 	void memoize( Smt::Solver& solver )& {
-		for( auto& p : _set ) {
+		for( auto& p : _cands ) {
 			p.memoize(solver);
 		}
 	}
-	Smt::PreExp ge_exp( MPoly& y ) &;
-	Smt::PreExp gt_exp( MPoly& y ) &;
+	Smt::PreExp ge_exp( MPoly& y )&;
+	Smt::PreExp gt_exp( MPoly& y )&;
 	Poly::VarSet const& vars() const& {// TODO
-		return _set[0].vars();
+		return _cands[0].vars();
 	}
 };
-MPoly operator+( MPoly const& x, MPoly const& y );
+inline MPoly operator+( MPoly const& x, MPoly const& y ) {
+	MPoly ret;
+	for( auto const& xp : x.cands() ) {
+		for( auto const& yp : y.cands() ) {
+			ret.cands().emplace_back( xp + yp );
+		}
+	}
+	return ret;
+}
+inline MPoly operator-( MPoly const& x ) {
+	MPoly ret;
+	for( auto const& xp : x.cands() ) {
+		ret.cands().emplace_back(-xp);
+	}
+	return ret;
+}
+inline MPoly operator*( MPoly const& x, MPoly const& y ) {
+	MPoly ret;
+	for( auto const& xp : x.cands() ) {
+		for( auto const& yp : y.cands() ) {
+			ret.cands().emplace_back( xp * yp );
+		}
+	}
+	return ret;
+}
 inline MPoly& operator+=( MPoly& x, MPoly const& y ) {
 	return x = x + y;
 }
-MPoly operator*( MPoly const& x, MPoly const& y );
 inline MPoly& operator*=( MPoly& x, MPoly const& y ) {
 	return x = x * y;
 }
 inline MPoly& max_eq( MPoly& x, MPoly const& y ) {
-	for( auto const& yc : y._set ) {
-		x._set.emplace_back(yc);
+	for( auto const& yc : y.cands() ) {
+		x.cands().emplace_back(yc);
 	}
 	return x;
 }
+inline MPoly ite( MPoly const& cm, MPoly const& tm, MPoly const& em ) {
+	assert( cm.cands().size() == 1 );
+	auto const& cp = cm.cands()[0];
+	MPoly ret;
+	for( auto const& tp : tm.cands() ) {
+		for( auto const& ep : em.cands() ) {
+			ret.cands().emplace_back(ite(cp,tp,ep));
+		}
+	}
+	return ret;
+}
 template<>
 inline Smt::Exp smt_eq( MPoly const& x, MPoly const& y ) {
+	if( x.cands().size() == 1 && y.cands().size() == 1 ) {
+		return smt_eq( x.cands()[0], y.cands()[0] );
+	}
 	throw Error("#max-poly:smt_eq","not implemented");
 }
 template<>

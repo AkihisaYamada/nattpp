@@ -336,7 +336,7 @@ int main( int argc, char* argv[] ) try {
 			vector<pair<int,unique_ptr<TrsOrder>>> rule_removers;
 			for( auto const& [x,smt] : rulerem_specs ) {
 				rule_removers.emplace_back(0,
-					TrsOrder::make(
+					TrsOrder::make(p,
 						TermOrder::make(x,Smt::Solver::of(smt.value_or(default_smt_spec)),default_log)
 					)
 				);
@@ -348,7 +348,7 @@ int main( int argc, char* argv[] ) try {
 					ord->extend_sig(p.sig,heuristic);
 					stage = 1;
 				}
-				return order_some_rule(*ord,p.rules,[&](auto&&rem){
+				return order_some_rule(*ord,p,[&](auto&&rem){
 					if( print_proofs ) {
 						*prf << "(remove-rule\n  " << ord->print(p.sig) << "\n " << print_list(rem) << ')' << endl;
 					}
@@ -437,9 +437,9 @@ int main( int argc, char* argv[] ) try {
 		for( auto spec : dprem_specs ) {
 			dp_removers.emplace_back(0,spec.edge,
 				UsableRuleOrder::make(
-					TrsOrder::make(
+					TrsOrder::make(p,
 						TermOrder::make(spec.exp,Smt::Solver::of(spec.smt.value_or(default_smt_spec)),default_log)
-					),p,spec.usable
+					),spec.usable
 				)
 			);
 		}

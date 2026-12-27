@@ -368,8 +368,9 @@ int TermOrder::log_of( Exp const& x ) {
 	}
 }
 
-Smt::Compare TrsOrder::_Wrapper::rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) {
+Smt::Compare TrsOrder::_Wrapper::rule_order( ruleId i ) {
 	if( auto const& opt = _rule_order_cache.gets(i) ) return *opt;
+	auto const& [l,r,w] = trs.rules.gets(i) | [&]{ throw Error("#fatal","\"rule lost\"",std::to_string(i)); };
 	Smt::Solver& sol = _ref->solver();
 	if( log() & RULE ) cerr << "; " << _ref->print_name() << ": (rule-n " << i << ' ' << l << ' ' << r << ')' << endl;
 	auto [ge,gt] = _ref->order(l,r);
@@ -377,16 +378,16 @@ Smt::Compare TrsOrder::_Wrapper::rule_order( ruleId i, Trs::Term const& l, Trs::
 	_rule_order_cache.emplace(i,ret);
 	return ret;
 }
-Smt::Exp TrsOrder::_Wrapper::edge_co_ge( ruleId i, ruleId j, Problem& p ) {
+Smt::Exp TrsOrder::_Wrapper::edge_co_ge( ruleId i, ruleId j ) {
 	auto& cache = _edge_co_ge_cache.gets(i) | [&]->Map<ruleId, Smt::Exp>&{
 		return _edge_co_ge_cache.emplace(i,Map<ruleId,Smt::Exp>{}).first;
 	};
 	if( auto const& o = cache.gets(j) ) {
 		return *o;
 	}
-	auto src = ASSERTED(p.rules.gets(i))->second;
+	auto src = ASSERTED(trs.rules.gets(i))->second;
 	auto [f,ss] = src.ref();
-	auto tgt = p.get_renamed_lhs(j);
+	auto tgt = trs.get_renamed_lhs(j);
 	auto [g,ts] = tgt.ref();
 	assert( f == g && ss.size() == ts.size() );
 	Smt::Exp sep = false;
@@ -400,15 +401,15 @@ Smt::Exp TrsOrder::_Wrapper::edge_co_ge( ruleId i, ruleId j, Problem& p ) {
 	cache.emplace(j,ret);
 	return ret;
 }
-Smt::Exp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j, Problem& p ) {
+Smt::Exp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j ) {
 	auto& cache = _bound_edge_cache.gets(i) | [&]->auto&{
 		return _bound_edge_cache.emplace(i,Map<ruleId,Smt::Exp>{}).first;
 	};
 	if( auto const& o = cache.gets(j) ) {
 		return *o;
 	}
-	auto [l,r,w] = *ASSERTED(p.rules.gets(i));
-	auto tgt = p.get_renamed_lhs(j);
+	auto [l,r,w] = trs.rules.gets(i) | [&]{ throw Error("#fatal","\"rule lost\"",std::to_string(i)); };
+	auto tgt = trs.get_renamed_lhs(j);
 
 	if( log() & PAIR ) {
 		cerr << "; (orient_by_edge (" << i << ' ' << j << ") " << l << ' ' << r << ' ' << tgt << endl;
@@ -427,10 +428,10 @@ Smt::Exp TrsOrder::_Wrapper::orient_by_edge( ruleId i, ruleId j, Problem& p ) {
 Smt::Exp UsableRuleOrder::_Wrapper::term_used( Trs::Term const& r ) & {
 	auto const& [g,rs] = r.ref();
 	auto ret = Smt::Exp::conj(0,rs.size(),[&]( uint16_t p ){ return arg_used(g,p) >>= term_used(rs[p]); } );
-	if( auto const& ginfo = _trs.sig.gets(g); ginfo && !ginfo->dp ) {// non-dp symbol
+	if( auto const& ginfo = trs.sig.gets(g); ginfo && !ginfo->dp ) {// non-dp symbol
 		return ret && Smt::Exp::conj( ginfo->defined_by, [&]( ruleId i )->Smt::Exp{
-			if( auto const& rule = _trs.rules.gets(i) )
-				if( may_reach(_trs,r,rule->first,8,false) ) {//TODO
+			if( auto const& rule = trs.rules.gets(i) )
+				if( may_reach(trs,r,rule->first,8,false) ) {//TODO
 					if( log() & USE ) cerr << "; " << r << " uses " << i << endl;
 					return rule_used(i);
 				}
@@ -444,7 +445,7 @@ Smt::Exp UsableRuleOrder::_Wrapper::rule_used( ruleId i ) & {
 	if( auto const& ret = _usable_table.gets(i) ) {
 		return *ret;
 	}
-	auto rule = _trs.rules.gets(i);
+	auto rule = trs.rules.gets(i);
 	if( !rule ) {// already removed
 		return _usable_table.emplace(i,true).first;
 	}
@@ -654,22 +655,22 @@ std::unique_ptr<MemoizedTermOrder> MemoizedTermOrder::make_unique( std::unique_p
 	}
 	return std::make_unique<_Wrapper>(std::move(ref));
 }
-std::unique_ptr<TrsOrder> TrsOrder::make( std::unique_ptr<TermOrder>&& ref ) {
+std::unique_ptr<TrsOrder> TrsOrder::make( Trs const& trs, std::unique_ptr<TermOrder>&& ref ) {
 	if( dynamic_cast<TrsOrder*>(ref.get()) ) {
 		return std::unique_ptr<TrsOrder>(
 			static_cast<TrsOrder*>(ref.release())
 		);
 	}
-	return std::make_unique<_Wrapper>(std::move(ref));
+	return std::make_unique<_Wrapper>(trs,std::move(ref));
 }
-std::unique_ptr<UsableRuleOrder> UsableRuleOrder::make( std::unique_ptr<TrsOrder>&& ref, Trs const& trs, bool use ) {
+std::unique_ptr<UsableRuleOrder> UsableRuleOrder::make( std::unique_ptr<TrsOrder>&& ref, bool use ) {
 	if( !use ) return std::make_unique<_Trivial>(std::move(ref));
 	if( dynamic_cast<UsableRuleOrder*>(ref.get()) ) {
 		return std::unique_ptr<UsableRuleOrder>(
 			static_cast<UsableRuleOrder*>(ref.release())
 		);
 	}
-	return std::make_unique<_Wrapper>(trs,std::move(ref));
+	return std::make_unique<_Wrapper>(std::move(ref));
 }
 
 Exp const SUM_SPEC = Exp{"sum"};
@@ -684,17 +685,17 @@ void TermOrder::test() {
 	auto z = z3.declare_const("z",Smt::INT);
 	cout << lex_order([]( auto& l, auto& r ){ return l.order(r); },vector{x,y},{x,z}).ge << endl;
 	cout << lex_order([]( auto& l, auto& r ){ return l.order(r); },vector{x},{x,z}).ge << endl;
-
-	Trs::Sig sig = {{"+",{2}}};
-
-	auto lpo = TrsOrder::make(
+	Trs trs;
+	trs.sig = {{"+",{2}}};
+	trs.insert_rule(ruleId(0),{{"+","x","y"},{"x"}});
+	auto lpo = TrsOrder::make(trs,
 		std::make_unique<PathOrder>(
 			std::make_unique<TrivOrder>(Smt::z3(Smt::LIA)),
 			PathOrder::StatusFun( [](auto,auto){ return PathOrder::Status::Mapped(2); } ),
 			RULE
 		)
 	);
-	lpo->extend_sig(sig,{});
-	cout << lpo->rule_order(ruleId(0),{"+","x","y"},{"x"}) << endl;
+	lpo->extend_sig(trs.sig,{});
+	cout << lpo->rule_order(ruleId(0)) << endl;
 
 }

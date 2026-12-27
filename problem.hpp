@@ -39,7 +39,6 @@ struct Problem : public Trs {
 	std::set<ruleId> triv_rules;
 private:
 	Problem() = delete;
-	Map<ruleId,Exp> _rename_cache;// renamed variant of lhss
 public:
 	Problem( std::istream& is );
 	void insert_rule( Trs::Rule const& rule, ruleId rule_ind ) &;
@@ -59,13 +58,6 @@ public:
 	bool reads_sym_decl( ::Reader& eis ) &;
 	void read_rule_decl( ::Reader& eis, Trs::Reader& tis, bool main ) &;
 	bool freeze( bool leftmost ) &;
-	Exp get_renamed_lhs( ruleId i ) & {
-		if( auto opt = _rename_cache.gets(i) ) return *opt;
-		auto const& [l,r,w] = rules.gets(i) | [&]{ throw Error("#problem","rule not found",std::to_string(i)); };
-		// register renamed the rhs of the source DP
-		auto src = l.map( [&]( auto const& f ){ return sig.gets(f) ? f : std::string("_")+f; } );
-		return _rename_cache.emplace(i,src).first;
-	}
 	static bool test();
 };
 

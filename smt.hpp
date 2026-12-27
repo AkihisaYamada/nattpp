@@ -461,10 +461,13 @@ public:
 		PreExp operator>>=( PreExp const& y ) const& {
 			return PreExp(IMP,{*this,y});
 		}
-		PreExp operator-() const & {
+		PreExp operator-() const& {
 			return PreExp(SUB,{*this});
 		}
 		friend PreExp operator+( PreExp const& x, PreExp const& y );
+		friend PreExp operator-( PreExp const& x, PreExp const& y ) {
+			return PreExp(SUB,{x,y});
+		}
 		friend PreExp operator*( PreExp const& x, PreExp const& y ) {
 			return PreExp(MUL,{x,y});
 		}

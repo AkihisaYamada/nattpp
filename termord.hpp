@@ -1,7 +1,7 @@
 #ifndef TERMORD_HPP_
 #define TERMORD_HPP_
 
-#include"problem.hpp"
+#include"trs.hpp"
 #include"template.hpp"
 
 struct TermOrder {
@@ -130,10 +130,14 @@ public:
 };
 
 struct TrsOrder : TermOrder {
-	virtual Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) = 0;
-	virtual Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) = 0;
-	virtual Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) = 0;
-	static std::unique_ptr<TrsOrder> make( std::unique_ptr<TermOrder>&& );
+	virtual Smt::Compare rule_order( ruleId i ) = 0;
+	virtual Smt::Exp edge_co_ge( ruleId i, ruleId j ) = 0;
+	virtual Smt::Exp orient_by_edge( ruleId i, ruleId j ) = 0;
+	static std::unique_ptr<TrsOrder> make( Trs const& trs, std::unique_ptr<TermOrder>&& );
+	static std::unique_ptr<TrsOrder> make( Trs&& trs, std::unique_ptr<TermOrder>&& ) = delete;
+	Trs const& trs;
+	TrsOrder( Trs const& trs ) : trs(trs) {}
+	TrsOrder( Trs&& ) = delete;
 private:
 	struct _Wrapper;
 };
@@ -144,10 +148,10 @@ private:
 	Map<ruleId,Map<ruleId,Smt::Exp>> _edge_co_ge_cache;
 	Map<ruleId,Map<ruleId,Smt::Exp>> _bound_edge_cache;
 public:
-	_Wrapper( std::unique_ptr<TermOrder>&& ref ) : _ref(std::move(ref)) {}
-	Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) override;
-	Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) override;
-	Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) override;
+	_Wrapper( Trs const& trs, std::unique_ptr<TermOrder>&& ref ) : TrsOrder(trs), _ref(std::move(ref)) {}
+	Smt::Compare rule_order( ruleId i ) override;
+	Smt::Exp edge_co_ge( ruleId i, ruleId j ) override;
+	Smt::Exp orient_by_edge( ruleId i, ruleId j ) override;
 	int log() override { return _ref->log(); }
 	void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) override {
 		_ref->extend_sig(f,rank,heuristic);
@@ -168,8 +172,10 @@ public:
 struct UsableRuleOrder : TrsOrder {
 	virtual Smt::Exp term_used( Trs::Term const& t ) & = 0;
 	virtual Smt::Exp rule_used( ruleId i ) & = 0;
-	static std::unique_ptr<UsableRuleOrder> make( std::unique_ptr<TrsOrder> const& org, Trs&& trs ) = delete;
-	static std::unique_ptr<UsableRuleOrder> make( std::unique_ptr<TrsOrder>&& org, Trs const& trs, bool use );
+	const bool uses_usable;
+	UsableRuleOrder( Trs const& trs, bool uses_usable ) : TrsOrder(trs), uses_usable(uses_usable) {}
+	UsableRuleOrder( Trs&& trs, bool uses_usable ) = delete;
+	static std::unique_ptr<UsableRuleOrder> make( std::unique_ptr<TrsOrder>&& org, bool use );
 private:
 	struct _Wrapper;
 	struct _Trivial;
@@ -177,15 +183,15 @@ private:
 struct UsableRuleOrder::_Wrapper final : UsableRuleOrder {
 private:
 	std::unique_ptr<TrsOrder> _ref;
-	Trs const& _trs;
 	Map<ruleId,Smt::Exp> _usable_table;
 public:
-	_Wrapper( Trs const& trs, std::unique_ptr<TrsOrder> && org ) : _trs(trs), _ref(std::move(org)) {}
+	_Wrapper( std::unique_ptr<TrsOrder> && org ) :
+		UsableRuleOrder(org->trs,true), _ref(std::move(org)) {}
 	Smt::Exp term_used( Trs::Term const& t ) & override;
 	Smt::Exp rule_used( ruleId i ) & override;
-	Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) override { return _ref->rule_order(i,l,r); }
-	Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) override { return _ref->edge_co_ge(i,j,p); }
-	Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) override { return _ref->orient_by_edge(i,j,p); }
+	Smt::Compare rule_order( ruleId i ) override { return _ref->rule_order(i); }
+	Smt::Exp edge_co_ge( ruleId i, ruleId j ) override { return _ref->edge_co_ge(i,j); }
+	Smt::Exp orient_by_edge( ruleId i, ruleId j ) override { return _ref->orient_by_edge(i,j); }
 	int log() override { return _ref->log(); }
 	void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) override {
 		_ref->extend_sig(f,rank,heuristic);
@@ -206,23 +212,17 @@ struct UsableRuleOrder::_Trivial final : UsableRuleOrder {
 private:
 	std::unique_ptr<TrsOrder> _ref;
 public:
-	_Trivial( std::unique_ptr<TrsOrder> && org ) : _ref(std::move(org)) {}
+	_Trivial( std::unique_ptr<TrsOrder> && org ) : UsableRuleOrder(org->trs,false), _ref(std::move(org)) {}
 	Smt::Exp term_used( Trs::Term const& t ) & override {
 		return true;
 	}
 	Smt::Exp rule_used( ruleId i ) & override {
 		return true;
 	}
-	Smt::Compare rule_order( ruleId i, Trs::Term const& l, Trs::Term const& r ) override {
-		return _ref->rule_order(i,l,r);
-	}
-	Smt::Exp co_ge( Exp const& s, Exp const& t ) override {
-		return _ref->co_ge(s,t);
-	}
-	Smt::Exp edge_co_ge( ruleId i, ruleId j, Problem& p ) override {
-		return _ref->edge_co_ge(i,j,p);
-	}
-	Smt::Exp orient_by_edge( ruleId i, ruleId j, Problem& p ) override { return _ref->orient_by_edge(i,j,p); }
+	Smt::Compare rule_order( ruleId i ) override { return _ref->rule_order(i); }
+	Smt::Exp co_ge( Exp const& s, Exp const& t ) override { return _ref->co_ge(s,t); }
+	Smt::Exp edge_co_ge( ruleId i, ruleId j ) override { return _ref->edge_co_ge(i,j); }
+	Smt::Exp orient_by_edge( ruleId i, ruleId j ) override { return _ref->orient_by_edge(i,j); }
 	int log() override { return _ref->log(); }
 	void extend_sig( std::string const& f, Trs::Rank const& rank, bool heuristic ) override {
 		_ref->extend_sig(f,rank,heuristic);
@@ -241,9 +241,10 @@ public:
 
 struct TrivOrder final : UsableRuleOrder {
 private:
+	static inline const Trs _dummy_trs = {};
 	Smt::Solver _solver;
 public:
-	TrivOrder( Smt::Solver&& sol ) : _solver(std::move(sol)) {}
+	TrivOrder( Smt::Solver&& sol ) : UsableRuleOrder(_dummy_trs,false), _solver(std::move(sol)) {}
 	int log() override { return NONE; }
 	void extend_sig( std::string const&, Trs::Rank const&, bool ) override {}
 	void extend_sig( Trs::Sig const&, Set<std::string> const& ) override {}
@@ -258,9 +259,9 @@ public:
 	Smt::Exp fun_triv( std::string const& f ) override { return true; }
 	Smt::Exp arg_infl( std::string const& f, uint16_t i ) override { return true; }
 	Smt::Exp arg_used( std::string const& f, uint16_t i ) override { return true; }
-	Smt::Compare rule_order( ruleId, Trs::Term const&, Trs::Term const& ) override { return {true,false}; }
-	Smt::Exp edge_co_ge( ruleId, ruleId, Problem& ) override { return false; }
-	Smt::Exp orient_by_edge( ruleId, ruleId, Problem& ) override { return false; }
+	Smt::Compare rule_order( ruleId ) override { return {true,false}; }
+	Smt::Exp edge_co_ge( ruleId, ruleId ) override { return false; }
+	Smt::Exp orient_by_edge( ruleId, ruleId ) override { return false; }
 	Smt::Exp term_used( Trs::Term const& ) & override { return true; }
 	Smt::Exp rule_used( ruleId ) & override { return true; }
 };

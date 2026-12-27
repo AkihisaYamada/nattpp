@@ -1,3 +1,4 @@
+(rule-remover mono-sum)
 (dp-remover sum)
 (dp-remover
  (template (cons pos (cons pos pos))

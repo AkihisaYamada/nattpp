@@ -106,7 +106,7 @@ public:
 	template<typename T> requires std::is_constructible_v<Smt::PreExp,T>
 	Poly( T&& c ) : _monoms{{{},Smt::PreExp(std::forward<T>(c))}} {}
 	Poly( Var const& v ) : _monoms{{v,1}}, _vars{{v,v.range}} {}
-	OrdMap<VarProd,Smt::PreExp> const& map() const & {
+	OrdMap<VarProd,Smt::PreExp> const& monoms() const & {
 		return _monoms;
 	}
 	Smt::PreExp operator[]( VarProd const& vars ) const& {

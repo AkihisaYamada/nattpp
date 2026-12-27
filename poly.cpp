@@ -51,7 +51,7 @@ Smt::PreExp Poly::as_smt() & {
 }
 
 ostream& operator<<( ostream& os, Poly const& p ) {
-	auto const& map = p.map();
+	auto const& map = p.monoms();
 	auto const& n = map.size();
 	if( n == 0 ) return os << '0';
 	auto it = map.begin();
@@ -126,7 +126,7 @@ Poly operator*( Poly const& p1, Poly const& p2 ) {
 
 static Smt::Exp order_sub( Poly const& p1, Poly const& p2 ) {
 	Smt::Exp ge = true;
-	iter2(p1.map(),p2.map(),[&]( auto it1, auto it2 ){// e1 * vars >= e2 * vars
+	iter2(p1.monoms(),p2.monoms(),[&]( auto it1, auto it2 ){// e1 * vars >= e2 * vars
 		auto const& e1 = it1->second.as_post();
 		auto const& e2 = it2->second.as_post();
 		switch( it1->first.range() ) {// range of vars

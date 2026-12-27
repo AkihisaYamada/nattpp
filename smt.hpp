@@ -37,6 +37,9 @@ public:
 		friend bool operator==( Rat const&, Rat const& ) = default;
 		int64_t numen() const { return _numen; }
 		uint64_t denom() const { return _denom; }
+		friend Rat operator-( Rat const& x ) {
+			return Rat(-x._numen,x._denom);
+		}
 		friend Rat operator+( Rat const& x, Rat const& y ) {
 			uint64_t n = std::gcd(x._denom,y._denom);
 			uint64_t m = y._denom/n;
@@ -66,8 +69,10 @@ public:
 		Val( int64_t i ) : _sum(i) {}
 		Val( Rat r ) : _sum(r) {}
 		Opt<int64_t const&> is_int() const& { return _sum.gets<int64_t>(); }
+		Opt<int64_t> is_int()&& { return _sum.gets<int64_t>(); }
 		Opt<int64_t&> is_int()& { return _sum.gets<int64_t>(); }
 		Opt<Rat const&> is_rat() const& { return _sum.gets<Rat>(); }
+		Opt<Rat> is_rat()&& { return _sum.gets<Rat>(); }
 		Opt<Rat&> is_rat()& { return _sum.gets<Rat>(); }
 		friend bool operator==( Val const& x, Val const& y ) {
 			if( auto const& xi = x.is_int() ) {
@@ -121,6 +126,12 @@ public:
 				}
 			}
 			assert(false);
+		}
+		friend Val operator-( Val x ) {
+			return x._sum | Cases{
+				[]( int64_t i ){ return Val(-i); },
+				[]( Rat r ){ return Val(-r); }
+			};
 		}
 		friend Val operator+( Val x, Val const& y ) {
 			return x+=y;

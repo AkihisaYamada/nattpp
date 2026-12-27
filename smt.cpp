@@ -497,19 +497,26 @@ Smt::Exp Smt::Reader::read_post_exp() {
 		while( !closes() ) {
 			args.push_back(read_post_exp());
 		}
-		// process rational values
-		if( fun == "/" && args.size() == 2 )
-		if( auto const& n = args[0].is_unapplied() & [&]( auto sym ){
-			return sym.template gets<Smt::Val>() & [&]( auto val ){
-				return val.is_int();
-			};
-		} )
-		if( auto const& d = args[1].is_unapplied() & [&]( auto sym ){
-			return sym.template gets<Smt::Val>() & [&]( auto val ){
-				return val.is_int();
-			};
-		} )
-			return Val(Rat(*n,*d));
+		// process minus
+		if( fun == "-" && args.size() == 1 ) {
+			if( auto const& v = args[0].is_unapplied() & [&]( auto const& sym ){
+				return sym.template gets<Smt::Val>();
+			} ) {
+				return -*v;
+			}
+		} else if( fun == "/" && args.size() == 2 ) {// process rational values
+			if( auto const& n = args[0].is_unapplied() & [&]( auto const& sym ){
+				return sym.template gets<Smt::Val>() & [&]( auto const& val ){
+					return val.is_int();
+				};
+			} )
+			if( auto const& d = args[1].is_unapplied() & [&]( auto const& sym ){
+				return sym.template gets<Smt::Val>() & [&]( auto const& val ){
+					return val.is_int();
+				};
+			} )
+				return Val(Rat(*n,*d));
+		}
 		return Term<Fun>(in_place,std::move(fun),std::move(args));
 	}
 	throw Error("#smt:read");

@@ -148,6 +148,15 @@ ArgTerm<Template::Sym>& max_eq( ArgTerm<Template::Sym>& x, ArgTerm<Template::Sym
 	return x = app(Template::Fun(Smt::MAX),std::move(args));
 }
 
+static Opt<Smt::Val> _is_val( ArgTerm<Template::Sym> const& t ) {
+	if( auto const& c1 = t.is_unapplied() )
+	if( auto const& s1 = c1->template gets<Template::Sym>() )
+	if( auto const& e1 = s1->is_smt() )
+	if( auto const& p1 = e1->is_post() )
+		return p1->is_val();
+	return {};
+}
+
 Algebra<Sum<Template::Sym,Arg>,ArgTerm<Template::Sym>> Template::instantiator( Smt::Solver& solver ) {
 	return [&]( Sum<Sym,Arg> const& sym, std::vector<ArgTerm<Sym>>&& args )->ArgTerm<Sym>{
 		if( auto const& a = sym.gets<Arg>() ) {
@@ -174,13 +183,9 @@ Algebra<Sum<Template::Sym,Arg>,ArgTerm<Template::Sym>> Template::instantiator( S
 				std::vector<ArgTerm<Sym>> targs;
 				Opt<Smt::Val> valo;
 				for( auto&& arg : args ) {
-					if( auto const& c1 = arg.is_unapplied() )
-					if( auto const& s1 = c1->template gets<Sym>() )
-					if( auto const& e1 = s1->is_smt() )
-					if( auto const& p1 = e1->is_post() )
-					if( auto const& v1 = p1->is_val() ) {
+					if( auto const& v1 = _is_val(arg) ) {
 						valo | Cases{
-							[&]( auto val ){ if( *v1 > val ) valo = {v1}; },
+							[&]( auto val ){ if( *v1 > val ) valo = {val}; },
 							[&]{ valo = {*v1}; }
 						};
 						continue;

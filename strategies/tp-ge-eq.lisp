@@ -1,13 +1,11 @@
-(rule-remover mono-sum)
-(dp-remover sum)
 (dp-remover
- (template (cons pos full)
+ (template (cons pos pos)
   (cons (max (+ (args + (+ (nullable (car arg))
                            (nullable (ite (var :sort Bool) (cdr arg) (- (cdr arg))))))
-                (var :constrain (>= _ 0)))
+                var)
              0)
         (cond (marked 0)
-              (otherwise (+ (args + (+ (nullable (cdr arg)))) var))))
+              (otherwise (+ (args + (+ (nullable (cdr arg)))) (var :constrain (>= _ 0))))))
   :order (tp >= =))
  :usable false
  :edge true

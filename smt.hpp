@@ -29,7 +29,7 @@ public:
 		int64_t _numen; uint64_t _denom;
 	public:
 		Rat( int64_t i ) : _numen(i), _denom(1) {}
-		Rat( int64_t numen, uint64_t denom ) {
+		Rat( int64_t numen, int64_t denom ) {
 			int64_t gcd = std::gcd(numen,denom);
 			_numen = numen/gcd;
 			_denom = denom/gcd;

@@ -1,6 +1,7 @@
 #include"template.hpp"
 #include"tpalgebra.hpp"
 #include"poly.hpp"
+#include <limits>
 
 using namespace std;
 
@@ -170,19 +171,27 @@ Algebra<Sum<Template::Sym,Arg>,ArgTerm<Template::Sym>> Template::instantiator( S
 				return ite(args[0],args[1],args[2]);
 			}
 			if( f->name == Smt::MAX ) {
-				assert( args.size() == 2 );
-				if( auto const& c1 = args[0].is_unapplied() )
-				if( auto const& s1 = c1->template gets<Sym>() )
-				if( auto const& e1 = s1->is_smt() )
-				if( auto const& p1 = e1->is_post() )
-				if( auto const& v1 = p1->is_val() )
-				if( auto const& c2 = args[1].is_unapplied() )
-				if( auto const& s2 = c2->template gets<Sym>() )
-				if( auto const& e2 = s2->is_smt() )
-				if( auto const& p2 = e2->is_post() )
-				if( auto const& v2 = p2->is_val() ) {
-					if( *v1 <= *v2 ) return args[0];
-					return args[1];
+				std::vector<ArgTerm<Sym>> targs;
+				Opt<Smt::Val> valo;
+				for( auto&& arg : args ) {
+					if( auto const& c1 = arg.is_unapplied() )
+					if( auto const& s1 = c1->template gets<Sym>() )
+					if( auto const& e1 = s1->is_smt() )
+					if( auto const& p1 = e1->is_post() )
+					if( auto const& v1 = p1->is_val() ) {
+						valo | Cases{
+							[&]( auto val ){ if( *v1 > val ) valo = {v1}; },
+							[&]{ valo = {*v1}; }
+						};
+						continue;
+					}
+					targs.emplace_back(std::move(arg));
+				}
+				if( valo ) targs.emplace_back(*valo);
+				switch( targs.size() ) {
+					case 0: throw Error("#template","\"empty max\"");
+					case 1: return std::move(targs[0]);
+					default: return app(fe,std::move(targs));
 				}
 			}
 		}

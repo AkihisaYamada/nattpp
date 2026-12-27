@@ -84,7 +84,7 @@ int main( int argc, char* argv[] ) try {
 	Exp default_smt_spec = Exp{"z3","QF_LRA"};
 	int default_log = -1;
 	Opt<uint8_t> edge_len;
-	bool default_strategy = true;
+	bool custom_strategy = false;
 	enum class FreezingMode { NONE, FULL, UNCURRY } allow_freezing = FreezingMode::UNCURRY;
 	enum EdgeMode { NONE, AUTO = 1, FULL = AUTO << 1 } allow_edge = EdgeMode::AUTO;
 	bool use_dp = true;
@@ -111,7 +111,24 @@ int main( int argc, char* argv[] ) try {
 		};
 		return print_map.gets(argv[i]) | [&]{ throw Error("#main","\"unknown print option\"",argv[i]); };
 	};
+	static auto default_strategy = [&]{
+		rulerem_specs.emplace_back("mono-sum");
+		use_dp = true;
+		bool auto_edge = allow_edge & (EdgeMode::AUTO | EdgeMode::FULL);
+		bool full_edge = allow_edge == EdgeMode::FULL;
+		dprem_specs.push_back({ .exp="sum", .edge=auto_edge });
+		dprem_specs.push_back({ .exp="max", .edge=full_edge });
+		dprem_specs.push_back({ .exp="path-order", .edge=false });
+		dprem_specs.push_back({ .exp="imaxsum", .edge=auto_edge });
+		dprem_specs.push_back({ .exp=Exp{"path-order",":weight","maxsum"}, .edge=false });
+		dprem_specs.push_back({ .exp="sum_negsum", .edge=auto_edge });
+		dprem_specs.push_back({ .exp="mat2b", .edge=full_edge });
+		dprem_specs.push_back({ .exp="imaxsum_negsum", .edge=full_edge });
+	};
 	static auto read_strategy = [&]( Reader& reader ){
+		if( reader.reads_sym("default") ) {
+			default_strategy();
+		}
 		while( reader.opens() ) {
 			if( reader.reads_sym("rule-remover") ) {
 				auto& spec = rulerem_specs.emplace_back(reader.read_exp());
@@ -142,6 +159,7 @@ int main( int argc, char* argv[] ) try {
 		}
 		reader.eof();
 	};
+
 	OrdMap<std::string,std::pair<std::string,std::function<void(void)>>> map = {
 		{ "-q", { ":\tquiet mode", [&]{
 			print_problem = print_proofs = print_steps = print_freezed = print_on_fail = false;
@@ -192,13 +210,13 @@ int main( int argc, char* argv[] ) try {
 			print_ref(argv[i]) = false;
 		}}},
 		{ "-s", { "<exp>:\t strategy", [&]{
-			default_strategy = false;
+			custom_strategy = true;
 			require_arg();
 			auto reader = Reader(argv[i]);
 			read_strategy(reader);
 		}}},
 		{ "-S", { "<file>:\t read strategy from file", [&]{
-			default_strategy = false;
+			custom_strategy = true;
 			require_arg();
 			auto fis = std::ifstream(argv[i]);
 			auto reader = Reader(fis);
@@ -206,7 +224,7 @@ int main( int argc, char* argv[] ) try {
 		}}},
 		{ "-dp", { ":\tcompute dependency pairs", [&]{
 			use_dp = true;
-			default_strategy = false;
+			custom_strategy = true;
 		}}},
 		{ "-super", { ":\tsuperterm criterion", [&]{
 			require_arg();
@@ -247,19 +265,8 @@ int main( int argc, char* argv[] ) try {
 	}
 	auto p = Problem( ois ? *ois : cin );
 	auto prf = OStream( oprf ? *oprf : cerr );
-	if( default_strategy ) {
-		rulerem_specs.emplace_back("mono-sum");
-		use_dp = true;
-		bool auto_edge = allow_edge & (EdgeMode::AUTO | EdgeMode::FULL);
-		bool full_edge = allow_edge == EdgeMode::FULL;
-		dprem_specs.push_back({ .exp="sum", .edge=auto_edge });
-		dprem_specs.push_back({ .exp="max", .edge=full_edge });
-		dprem_specs.push_back({ .exp="path-order", .edge=false });
-		dprem_specs.push_back({ .exp="imaxsum", .edge=auto_edge });
-		dprem_specs.push_back({ .exp=Exp{"path-order",":weight","maxsum"}, .edge=false });
-		dprem_specs.push_back({ .exp="sum_negsum", .edge=auto_edge });
-		dprem_specs.push_back({ .exp="mat2b", .edge=full_edge });
-		dprem_specs.push_back({ .exp="imaxsum_negsum", .edge=full_edge });
+	if( !custom_strategy ) {
+		default_strategy();
 	}
 	if( mode == UNSET && p.mode == Problem::NONE ) {
 		p.mode = Problem::SN;

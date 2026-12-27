@@ -492,15 +492,25 @@ Smt::Exp Smt::Reader::read_post_exp() {
 		return Smt::Exp(*sym);
 	}
 	if( opens() ) {
-		auto fun = reads_sym();
-		if( !fun ) {
-			throw Error("#smt:read",*fun);
-		}
+		auto fun = read_sym();
 		vector<Term<Fun>> args;
 		while( !closes() ) {
 			args.push_back(read_post_exp());
 		}
-		return Term<Fun>(in_place,std::move(*fun),std::move(args));
+		// process rational values
+		if( fun == "/" && args.size() == 2 )
+		if( auto const& n = args[0].is_unapplied() & [&]( auto sym ){
+			return sym.template gets<Smt::Val>() & [&]( auto val ){
+				return val.is_int();
+			};
+		} )
+		if( auto const& d = args[1].is_unapplied() & [&]( auto sym ){
+			return sym.template gets<Smt::Val>() & [&]( auto val ){
+				return val.is_int();
+			};
+		} )
+			return Val(Rat(*n,*d));
+		return Term<Fun>(in_place,std::move(fun),std::move(args));
 	}
 	throw Error("#smt:read");
 }

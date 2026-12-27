@@ -42,7 +42,7 @@ Smt::PreExp Poly::VarProd::as_smt() const {
 Smt::PreExp Poly::as_smt() & {
 	if( !_as_smt ) {
 		Smt::PreExp ret = 0;
-		for( auto const& [vars,coeff] : _map ) {
+		for( auto const& [vars,coeff] : _monoms ) {
 			ret += vars.as_smt() * coeff;
 		}
 		_as_smt = {std::move(ret)};
@@ -77,7 +77,7 @@ std::ostream& operator<<( std::ostream& os, MPoly const& p ) {
 
 Poly operator+( Poly const& p1, Poly const& p2 ) {
 	Poly ret;
-	iter2(p1._map,p2._map,[&]( auto const& it1, auto const& it2 ){
+	iter2(p1._monoms,p2._monoms,[&]( auto const& it1, auto const& it2 ){
 		ret.set_coeff( it1->first, it1->second + it2->second );
 	},[&]( auto const& it1 ){
 		ret.set_coeff( it1->first, it1->second );
@@ -87,7 +87,7 @@ Poly operator+( Poly const& p1, Poly const& p2 ) {
 	return ret;
 }
 Poly& operator+=( Poly& p1, Poly const& p2 ) {
-	iter2(p1._map,p2._map,[&]( auto const it1, auto const it2 ){
+	iter2(p1._monoms,p2._monoms,[&]( auto const it1, auto const it2 ){
 		it1->second += it2->second;
 	},[&]( auto const it1 ){
 	},[&]( auto const it2 ){
@@ -97,10 +97,10 @@ Poly& operator+=( Poly& p1, Poly const& p2 ) {
 }
 
 Poly ite( Poly const& i, Poly const& p1, Poly const& p2 ) {
-	assert( i._map.size() == 1 );
-	Smt::PreExp ie = i._map.gets({}) | [&]{ throw Error("#poly:ite"); };
+	assert( i._monoms.size() == 1 );
+	Smt::PreExp ie = i._monoms.gets({}) | [&]{ throw Error("#poly:ite"); };
 	Poly ret;
-	iter2(p1._map,p2._map,[&]( auto const& it1, auto const& it2 ){
+	iter2(p1._monoms,p2._monoms,[&]( auto const& it1, auto const& it2 ){
 		ret.set_coeff( it1->first, Smt::ite(ie,it1->second,it2->second) );
 	},[&]( auto const& it1 ){
 		ret.set_coeff( it1->first, Smt::ite(ie,it1->second,0) );
@@ -111,14 +111,14 @@ Poly ite( Poly const& i, Poly const& p1, Poly const& p2 ) {
 }
 Poly Poly::monom_mult( Smt::PreExp const& c, VarProd const& vs ) const {
 	Poly ret;
-	for( auto& [vs1,c1] : _map ) {
+	for( auto& [vs1,c1] : _monoms ) {
 		ret.set_coeff( vs1 * vs, c * c1 );
 	}
 	return ret;
 }
 Poly operator*( Poly const& p1, Poly const& p2 ) {
 	Poly ret;
-	for( auto const& [vs2,c2] : p2._map ) {
+	for( auto const& [vs2,c2] : p2._monoms ) {
 		ret += p1.monom_mult(c2,vs2);
 	}
 	return ret;
@@ -171,7 +171,7 @@ Smt::Compare smt_order( Poly const& x, Poly const& y ) {
 }
 Smt::Exp Poly::bounded_below() const {
 	Smt::Exp ret = true;
-	for( auto const& [v,c] : _map ) {
+	for( auto const& [v,c] : _monoms ) {
 		auto const& ce = c.as_post();
 		switch( v.range() ) {
 			case Range::POS: ret = ret && ce.ge(0); break;
@@ -184,7 +184,7 @@ Smt::Exp Poly::bounded_below() const {
 }
 Smt::Exp Poly::bounded_above() const {
 	Smt::Exp ret = true;
-	for( auto const& [v,c] : _map ) {
+	for( auto const& [v,c] : _monoms ) {
 		auto const& ce = c.as_post();
 		switch( v.range() ) {
 			case Range::POS: ret = ret && ce.le(0); break;

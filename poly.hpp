@@ -98,32 +98,32 @@ struct Poly {
 		friend Poly;
 	};
 private:
-	OrdMap<VarProd,Smt::PreExp> _map;
+	OrdMap<VarProd,Smt::PreExp> _monoms;
 	VarSet _vars;
 	Opt<Smt::PreExp> _as_smt;
 public:
 	Poly() {}
 	template<typename T> requires std::is_constructible_v<Smt::PreExp,T>
-	Poly( T&& c ) : _map{{{},Smt::PreExp(std::forward<T>(c))}} {}
-	Poly( Var const& v ) : _map{{v,1}}, _vars{{v,v.range}} {}
+	Poly( T&& c ) : _monoms{{{},Smt::PreExp(std::forward<T>(c))}} {}
+	Poly( Var const& v ) : _monoms{{v,1}}, _vars{{v,v.range}} {}
 	OrdMap<VarProd,Smt::PreExp> const& map() const & {
-		return _map;
+		return _monoms;
 	}
 	Smt::PreExp operator[]( VarProd const& vars ) const& {
-		if( auto const& c = _map.gets(vars) ) {
+		if( auto const& c = _monoms.gets(vars) ) {
 			return *c;
 		}
 		return Smt::PreExp(0);
 	}
 	void set_coeff( VarProd const& vars, Smt::PreExp const& coeff ) {
-		if( _map.emplace(vars,coeff).second ) {
+		if( _monoms.emplace(vars,coeff).second ) {
 			for( auto const& var : vars._vars ) {
 				_vars.emplace(var,var.range);
 			}
 		}
 	}
 	void memoize( Smt::Solver& solver )& {
-		for( auto& [vs,coeff] : _map ) {
+		for( auto& [vs,coeff] : _monoms ) {
 			coeff = solver.let(coeff);
 		}
 	}
